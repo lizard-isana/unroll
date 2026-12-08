@@ -1,0 +1,33 @@
+<!doctype html>
+<html lang="ja">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>要素の出現と消失 | Unroll</title>
+<link rel="stylesheet" href="examples.css">
+<script defer src="../dist/unroll.js"></script>
+<main>
+  <nav aria-label="Unroll のサンプル">
+    <a href="basic.html">基本</a>
+    <a href="transitions.html">切り替え</a>
+    <a href="effects.html" aria-current="page">出現・消失</a>
+    <a href="playback.html">自動再生</a>
+    <a href="external-progress.html">外部入力</a>
+    <a href="reading.html">長文</a>
+  </nav>
+  <h1>要素の出現と消失</h1>
+  <p>同じセクション内で、スクロールに合わせて三つの文が変化します。二枚目の最後の文は最下端で表示されます。</p>
+<unroll-view aria-label="要素エフェクトのデモ">
+  <unroll-section duration="2">
+    <div class="frame">
+      <h2>観測ノート</h2>
+      <p data-unroll-keyframe="0 0.5" data-unroll-duration="0 0.2">最初から見え、進行の中ほどで消えます。</p>
+      <p data-unroll-keyframe="0.2" data-unroll-transition="slide-up">下から滑り込む文。</p>
+      <p>語句だけに適用する例は <span class="term" data-unroll-keyframe="0.45" data-unroll-transition="scale-in">この語句</span> です。</p>
+    </div>
+  </unroll-section>
+  <unroll-transition duration="0.35"></unroll-transition>
+  <unroll-section class="dark" duration="0.75">
+    <div class="frame"><h2>観測終了</h2><p data-unroll-keyframe="1" data-unroll-duration="0">最下端に到達しました。</p></div>
+  </unroll-section>
+</unroll-view>
+</main>

@@ -1,0 +1,769 @@
+/*!
+MIT License
+
+Copyright (c) 2026 Isana Kashiwai
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+*/
+(() => {
+  // src/timeline.js
+  var clamp01 = (value) => Math.max(0, Math.min(1, value));
+  var decimal = /^[+-]?(?:[0-9]+(?:\.[0-9]*)?|\.[0-9]+)(?:e[+-]?[0-9]+)?$/i;
+  function parseNumber(text) {
+    return decimal.test(text) ? Number(text) : NaN;
+  }
+  function validDuration(value, kind) {
+    return Number.isFinite(value) && (kind === "section" ? value > 0 : value >= 0);
+  }
+  function parseDuration(attribute, kind) {
+    const duration = attribute === null ? 1 : parseNumber(attribute.trim());
+    if (!validDuration(duration, kind)) {
+      throw new RangeError(`Invalid ${kind} duration: ${JSON.stringify(attribute)}`);
+    }
+    return duration;
+  }
+  function buildTimeline(entries) {
+    if (entries[0]?.kind !== "section" || entries.at(-1)?.kind !== "section") {
+      throw new TypeError("An unroll-view must begin and end with an unroll-section");
+    }
+    let duration = 0;
+    const intervals = entries.map(({ kind, duration: length }, index) => {
+      if (kind !== "section" && kind !== "transition" || !validDuration(length, kind)) {
+        throw new RangeError(`Invalid timeline interval at index ${index}`);
+      }
+      if (kind === "transition" && entries[index - 1].kind !== "section") {
+        throw new TypeError("Each unroll-transition must be between two sections");
+      }
+      const start = duration;
+      duration += length;
+      if (!Number.isFinite(duration) || length > 0 && duration === start) {
+        throw new RangeError(`Timeline interval at index ${index} exceeds numeric precision`);
+      }
+      return { kind, duration: length, start, end: duration };
+    });
+    return { duration, intervals };
+  }
+  function progressFromScroll(scrollTop, maxTop) {
+    return clamp01(scrollTop / maxTop);
+  }
+  function evaluateTimeline(timeline, position) {
+    const { duration, intervals } = timeline;
+    position = Math.max(0, Math.min(duration, position));
+    const current = position === duration ? intervals.length - 1 : intervals.findIndex(({ end }) => position < end);
+    const inTransition = intervals[current].kind === "transition";
+    return {
+      current,
+      intervals: intervals.map((interval, index) => {
+        const active = index === current;
+        const progress = position < interval.start ? 0 : position >= interval.end ? 1 : clamp01((position - interval.start) / interval.duration);
+        if (interval.kind === "transition") return { progress, active };
+        return { progress, active, visible: inTransition ? Math.abs(index - current) === 1 : active };
+      })
+    };
+  }
+
+  // src/section.js
+  var states = /* @__PURE__ */ new WeakMap();
+  var UnrollIntervalElement = class extends HTMLElement {
+    get duration() {
+      return states.get(this)?.duration ?? 0;
+    }
+    get progress() {
+      return states.get(this)?.progress ?? 0;
+    }
+    get active() {
+      return states.get(this)?.active ?? false;
+    }
+  };
+  function setIntervalState(element, duration, state) {
+    const previous = states.get(element);
+    const changed = Object.keys(state).some((key) => {
+      const initial = key === "progress" ? 0 : false;
+      return (previous?.[key] ?? initial) !== state[key];
+    });
+    if (!changed && previous?.duration === duration) return false;
+    states.set(element, { duration, ...state });
+    if (!previous || previous.progress !== state.progress) {
+      element.style.setProperty("--progress", state.progress);
+    }
+    return changed;
+  }
+  var layers = /* @__PURE__ */ new WeakMap();
+  var UnrollSectionElement = class extends UnrollIntervalElement {
+    get visible() {
+      return states.get(this)?.visible ?? false;
+    }
+    constructor() {
+      super();
+      const shadow = this.attachShadow({ mode: "open" });
+      shadow.innerHTML = `
+      <style>
+        :host { display: block; }
+        .layer { display: flow-root; }
+        .layer.staged {
+          position: absolute;
+          inset: 0;
+          isolation: var(--unroll-isolation, isolate);
+          overflow: clip;
+          background: var(--unroll-background, #fff);
+        }
+        .layer.staged:not([inert]) { pointer-events: auto; }
+      </style>
+      <div class="layer"><slot></slot></div>
+    `;
+      layers.set(this, shadow.querySelector(".layer"));
+    }
+  };
+  function showSection(section, {
+    visible,
+    active,
+    opacity = 1,
+    transform = "",
+    filter = "",
+    "transform-origin": transformOrigin = "",
+    above = false
+  }) {
+    const layer = layers.get(section);
+    layer.classList.add("staged");
+    layer.style.visibility = visible ? "" : "hidden";
+    layer.style.opacity = visible ? opacity : 0;
+    layer.style.transform = transform;
+    layer.style.transformOrigin = transformOrigin;
+    layer.style.filter = filter;
+    layer.style.willChange = filter ? "filter" : "";
+    layer.style.zIndex = above ? "1" : "";
+    layer.inert = !active;
+  }
+  function releaseSection(section) {
+    const layer = layers.get(section);
+    layer.classList.remove("staged");
+    layer.removeAttribute("style");
+    layer.inert = false;
+  }
+
+  // src/effect-styles.js
+  function slide(axis, direction) {
+    return (progress, distance = 40, unit = "px") => ({
+      opacity: progress,
+      transform: `translate${axis}(${direction * distance * (1 - progress)}${unit})`
+    });
+  }
+  var effectStyles = /* @__PURE__ */ new Map([
+    ["fade", (progress) => ({ opacity: progress })],
+    ["slide-up", slide("Y", 1)],
+    ["slide-down", slide("Y", -1)],
+    ["slide-left", slide("X", 1)],
+    ["slide-right", slide("X", -1)],
+    ["scale-in", (progress) => ({ opacity: progress, transform: `scale(${1 - 0.2 * (1 - progress)})`, "transform-origin": "center" })],
+    ["scale-out", (progress) => ({ opacity: progress, transform: `scale(${1 + 0.2 * (1 - progress)})`, "transform-origin": "center" })],
+    ["blur", (progress) => ({ opacity: progress, filter: `blur(${8 * (1 - progress)}px)` })]
+  ]);
+
+  // src/transition.js
+  var UnrollTransitionElement = class extends UnrollIntervalElement {
+  };
+  function readTransitionType(element) {
+    const type = element.getAttribute("type") ?? "fade";
+    if (type !== "slide" && !effectStyles.has(type)) {
+      throw new TypeError(`Unknown unroll-transition type: ${JSON.stringify(type)}`);
+    }
+    return type;
+  }
+  function transitionLayers(type, progress) {
+    if (type === "slide") {
+      return [
+        { transform: progress === 0 ? "" : `translateY(${-100 * progress}%)` },
+        { transform: progress === 1 ? "" : `translateY(${100 * (1 - progress)}%)`, above: true }
+      ];
+    }
+    return [{}, { ...effectStyles.get(type)(progress, 100, "%"), above: true }];
+  }
+
+  // src/effects.js
+  var tolerance = 4 * Number.EPSILON;
+  function tokens(text, max, name) {
+    const values = text.trim().split(/\s+/);
+    if (!values[0] || values.length > max) throw new TypeError(`Invalid ${name}: ${JSON.stringify(text)}`);
+    return values;
+  }
+  function unitInterval(value) {
+    const number = parseNumber(value);
+    if (!(number >= 0 && number <= 1)) throw new RangeError(`Invalid effect number: ${JSON.stringify(value)}`);
+    return number;
+  }
+  function parseEffect(keyframe, transition, duration) {
+    if (keyframe === null) return null;
+    const frames = tokens(keyframe, 2, "data-unroll-keyframe").map(unitInterval);
+    const types = tokens(transition ?? "fade", frames.length, "data-unroll-transition");
+    const lengths = tokens(duration ?? "0.1", frames.length, "data-unroll-duration").map(unitInterval);
+    return frames.map((start, index) => {
+      const type = types[index] ?? types[0];
+      if (type !== "none" && !effectStyles.has(type)) throw new TypeError(`Unknown element effect: ${JSON.stringify(type)}`);
+      const length = type === "none" ? 0 : lengths[index] ?? lengths[0];
+      const limit = frames[index + 1] ?? 1;
+      if (start > limit || start === limit && length > 0 || start + length - limit > tolerance) {
+        throw new RangeError("Element effect intervals cannot overlap or extend past 1");
+      }
+      return { start, end: Math.min(start + length, limit), length, type };
+    });
+  }
+  function ramp(progress, { start, end, length }) {
+    if (progress < start) return 0;
+    if (length === 0) return 1;
+    if (progress === start) return 0;
+    if (progress >= end) return 1;
+    const fraction = (progress - start) / length;
+    return fraction >= 1 - tolerance ? 1 : clamp01(fraction);
+  }
+  function evaluateEffect([enter, exit], progress) {
+    if (exit && progress >= exit.start) {
+      return { type: exit.type, progress: 1 - ramp(progress, exit) };
+    }
+    return { type: enter.type, progress: ramp(progress, enter) };
+  }
+  function collectEffects(section) {
+    return Array.from(section.querySelectorAll("[data-unroll-keyframe]")).filter((element) => element instanceof HTMLElement).map((element) => {
+      const definition = parseEffect(
+        element.getAttribute("data-unroll-keyframe"),
+        element.getAttribute("data-unroll-transition"),
+        element.getAttribute("data-unroll-duration")
+      );
+      return { element, definition, ownedStyles: /* @__PURE__ */ new Map(), ownsInert: false };
+    });
+  }
+  function restoreStyle(element, name, { value, priority }) {
+    if (value) element.style.setProperty(name, value, priority);
+    else element.style.removeProperty(name);
+  }
+  function applyEffectStyles(effect, styles, hidden) {
+    const { element, ownedStyles } = effect;
+    for (const [name, original] of ownedStyles) {
+      if (!Object.hasOwn(styles, name)) {
+        restoreStyle(element, name, original);
+        ownedStyles.delete(name);
+      }
+    }
+    for (const [name, value] of Object.entries(styles)) {
+      if (!ownedStyles.has(name)) {
+        ownedStyles.set(name, {
+          value: element.style.getPropertyValue(name),
+          priority: element.style.getPropertyPriority(name)
+        });
+      }
+      element.style.setProperty(name, value);
+    }
+    if (hidden && !element.inert) {
+      element.inert = true;
+      effect.ownsInert = true;
+    } else if (!hidden && effect.ownsInert) {
+      element.inert = false;
+      effect.ownsInert = false;
+    }
+  }
+  function showEffect(effect, sectionProgress) {
+    if (effect.lastProgress === sectionProgress) return effect.hidden;
+    const { type, progress } = evaluateEffect(effect.definition, sectionProgress);
+    const hidden = progress === 0;
+    const styles = progress === 1 || type === "none" ? {} : effectStyles.get(type)(progress);
+    if (hidden) Object.assign(styles, { visibility: "hidden", opacity: 0 });
+    applyEffectStyles(effect, styles, hidden);
+    effect.lastProgress = sectionProgress;
+    effect.hidden = hidden;
+    return hidden;
+  }
+  function releaseEffect(effect) {
+    applyEffectStyles(effect, {}, false);
+    effect.lastProgress = void 0;
+  }
+
+  // src/presentation.js
+  var scrollKeys = /* @__PURE__ */ new Set(["ArrowUp", "ArrowDown", "PageUp", "PageDown", "Home", "End", " "]);
+  var emptyPosition = { position: 0, progress: 0, duration: 0, current: null };
+  var progressAttribute = "data-progress";
+  function pendingReady() {
+    const deferred = { status: "pending" };
+    deferred.promise = new Promise((resolve, reject) => Object.assign(deferred, { resolve, reject }));
+    deferred.promise.catch(() => {
+    });
+    return deferred;
+  }
+  function readEntries(view) {
+    if (view.parentElement?.closest("unroll-view") || view.querySelector("unroll-view")) {
+      throw new TypeError("An unroll-view cannot be nested in another unroll-view");
+    }
+    if (Array.from(view.childNodes).some((node) => node.nodeType === Node.TEXT_NODE && node.textContent.trim())) {
+      throw new TypeError("Place text content inside an unroll-section");
+    }
+    return Array.from(view.children, (element) => {
+      if (element instanceof UnrollSectionElement) {
+        return {
+          element,
+          kind: "section",
+          duration: parseDuration(element.getAttribute("duration"), "section"),
+          effects: collectEffects(element)
+        };
+      }
+      if (element instanceof UnrollTransitionElement) {
+        return {
+          element,
+          kind: "transition",
+          duration: parseDuration(element.getAttribute("duration"), "transition"),
+          type: readTransitionType(element)
+        };
+      }
+      throw new TypeError(`Unexpected child of unroll-view: <${element.localName}>`);
+    });
+  }
+  var UnrollViewElement = class extends HTMLElement {
+    static observedAttributes = [progressAttribute];
+    #layoutStyle;
+    #track;
+    #stage;
+    #entries = [];
+    #timeline;
+    #ready = pendingReady();
+    #connection;
+    #maxTop = 0;
+    #lastTop = 0;
+    #savedProgress;
+    #attributeProgress;
+    #position = emptyPosition;
+    #updating = false;
+    #queue = [];
+    #playing = false;
+    #rate = 1;
+    #loop = false;
+    #playPosition = 0;
+    #lastFrame;
+    #frame = null;
+    constructor() {
+      super();
+      const shadow = this.attachShadow({ mode: "open" });
+      shadow.innerHTML = `
+      <style>
+        :host { --progress: 0; }
+        :host(:not([hidden])) { display: block; }
+        ::slotted(unroll-transition) { display: none !important; }
+      </style>
+      <style id="layout" media="not all">
+        :host {
+          height: 100dvh;
+          overflow-y: auto;
+          overflow-x: hidden;
+          overflow-anchor: none;
+        }
+        :host([data-progress]) { overflow-y: hidden; }
+        .stage {
+          position: sticky;
+          top: 0;
+          isolation: isolate;
+          overflow: clip;
+        }
+        ::slotted(unroll-section) { position: absolute; inset: 0; pointer-events: none; }
+      </style>
+      <div class="track"><div class="stage"><slot></slot></div></div>
+    `;
+      this.#layoutStyle = shadow.querySelector("#layout");
+      this.#track = shadow.querySelector(".track");
+      this.#stage = shadow.querySelector(".stage");
+    }
+    get ready() {
+      return this.#ready.promise;
+    }
+    get duration() {
+      return this.#position.duration;
+    }
+    get position() {
+      return this.#position.position;
+    }
+    get progress() {
+      return this.#position.progress;
+    }
+    get current() {
+      return this.#position.current;
+    }
+    get playing() {
+      return this.#playing;
+    }
+    get playbackRate() {
+      return this.#rate;
+    }
+    set playbackRate(rate) {
+      if (typeof rate !== "number") throw new TypeError("playbackRate must be a number");
+      if (!Number.isFinite(rate) || rate <= 0) throw new RangeError("playbackRate must be finite and positive");
+      this.#rate = rate;
+    }
+    get loop() {
+      return this.#loop;
+    }
+    set loop(loop) {
+      this.#loop = Boolean(loop);
+    }
+    attributeChangedCallback(name, previous, value) {
+      if (previous !== value) this.#run(() => this.#updateProgressAttribute(value));
+    }
+    #updateProgressAttribute(value) {
+      const previous = this.#attributeProgress;
+      if (value === null) {
+        this.#attributeProgress = void 0;
+        if (this.#timeline) {
+          this.#savedProgress = previous;
+          this.#measure();
+        }
+        return;
+      }
+      const requested = parseNumber(value.trim());
+      this.#attributeProgress = Number.isFinite(requested) ? clamp01(requested) : previous ?? this.#savedProgress ?? this.progress;
+      if (!this.#timeline) return;
+      if (previous !== void 0) {
+        if (this.current) this.#commitProgress(this.#attributeProgress);
+        return;
+      }
+      const connection = this.#connection;
+      const paused = this.#stopPlayback();
+      this.#measure();
+      if (paused && this.#connection === connection) this.dispatchEvent(new Event("pause"));
+    }
+    connectedCallback() {
+      if (!this.isConnected || this.#connection) return;
+      const connection = { listeners: new AbortController(), document: this.ownerDocument };
+      this.#connection = connection;
+      const initialize = () => {
+        if (this.#connection === connection) this.#run(() => this.#initialize(connection));
+      };
+      if (connection.document.readyState === "loading") {
+        connection.document.addEventListener("DOMContentLoaded", initialize, {
+          once: true,
+          signal: connection.listeners.signal
+        });
+      } else {
+        queueMicrotask(initialize);
+      }
+    }
+    disconnectedCallback() {
+      const connection = this.#connection;
+      if (!connection) return;
+      this.#connection = void 0;
+      connection.listeners.abort();
+      connection.observer?.disconnect();
+      this.#queue.length = 0;
+      this.#savedProgress = void 0;
+      const paused = this.#stopPlayback();
+      if (this.#ready.status !== "pending") this.#ready = pendingReady();
+      const reset = this.#resetPosition();
+      this.#entries = [];
+      this.#timeline = void 0;
+      this.#notifyProgress(void 0, ...reset);
+      if (paused && !this.#connection) this.dispatchEvent(new Event("pause"));
+    }
+    #initialize(connection) {
+      try {
+        const entries = readEntries(this);
+        this.#timeline = buildTimeline(entries);
+        this.#entries = entries;
+      } catch (error) {
+        this.#ready.status = "rejected";
+        this.#ready.reject(error);
+        console.error("Unroll initialization failed", this, error);
+        return;
+      }
+      if (!this.hasAttribute("tabindex")) this.tabIndex = 0;
+      const { signal } = connection.listeners;
+      this.addEventListener("scroll", (event) => {
+        if (event.target === this) this.#run(() => this.#updateFromNativeScroll());
+      }, { passive: true, signal });
+      for (const name of ["wheel", "touchmove"]) {
+        this.addEventListener(name, () => this.pause(), { passive: true, capture: true, signal });
+      }
+      this.addEventListener("keydown", (event) => {
+        if (event.defaultPrevented || !scrollKeys.has(event.key)) return;
+        const target = event.composedPath()[0];
+        if (target.isContentEditable || target.closest?.('input, textarea, select, [role="textbox"]')) return;
+        if (event.key === " " && target.closest?.('button, summary, [role="button"]')) return;
+        this.pause();
+      }, { signal });
+      connection.document.addEventListener("visibilitychange", () => {
+        this.#cancelFrame();
+        this.#scheduleFrame();
+      }, { signal });
+      connection.observer = new ResizeObserver(() => {
+        if (this.#connection === connection) this.#run(() => this.#measure());
+      });
+      connection.observer.observe(this);
+      this.#measure();
+    }
+    #measure() {
+      this.#layoutStyle.removeAttribute("media");
+      const height = this.clientHeight;
+      if (!height) {
+        this.#waitForLayout();
+        return;
+      }
+      this.#stage.style.height = `${height}px`;
+      if (this.#attributeProgress !== void 0) {
+        this.#track.style.removeProperty("height");
+        if (this.scrollTop) this.#scrollInstantly(0);
+        this.#maxTop = 0;
+        this.#savedProgress = void 0;
+        this.#commitProgress(this.#attributeProgress);
+        return;
+      }
+      const savedProgress = this.#maxTop ? this.progress : this.#savedProgress;
+      const trackHeight = Math.min(Number.MAX_VALUE, height * (this.#timeline.duration + 1));
+      this.#track.style.height = `${trackHeight}px`;
+      const savedTop = this.scrollTop;
+      this.#scrollInstantly(this.scrollHeight);
+      const maxTop = this.scrollTop;
+      if (!(maxTop > 0)) {
+        this.#waitForLayout();
+        return;
+      }
+      this.#maxTop = maxTop;
+      this.#savedProgress = void 0;
+      this.#scrollInstantly(savedProgress === void 0 ? savedTop : savedProgress * maxTop);
+      this.#commitScroll();
+    }
+    #waitForLayout() {
+      if (!this.current) {
+        this.#releaseLayout();
+        return;
+      }
+      this.#savedProgress = this.progress;
+      const paused = this.#stopPlayback();
+      this.#ready = pendingReady();
+      const connection = this.#connection;
+      this.#notifyProgress(connection, ...this.#resetPosition());
+      if (paused && this.#connection === connection) this.dispatchEvent(new Event("pause"));
+    }
+    #resetPosition() {
+      const rootChanged = this.current !== null;
+      this.#maxTop = 0;
+      this.#position = emptyPosition;
+      this.style.removeProperty("--progress");
+      this.#releaseLayout();
+      const changed = [];
+      for (const { element, kind, effects } of this.#entries) {
+        const state = { progress: 0, active: false };
+        if (kind === "section") {
+          state.visible = false;
+          releaseSection(element);
+          for (const effect of effects) releaseEffect(effect);
+        }
+        if (setIntervalState(element, 0, state)) changed.push([element, state]);
+      }
+      return [changed, rootChanged ? emptyPosition : null];
+    }
+    #releaseLayout() {
+      this.#layoutStyle.media = "not all";
+      this.#track.style.removeProperty("height");
+      this.#stage.style.removeProperty("height");
+    }
+    #assertReady() {
+      if (this.#ready.status !== "resolved" || !this.isConnected) {
+        throw new DOMException("Unroll is not ready", "InvalidStateError");
+      }
+    }
+    seek(progress) {
+      this.#assertReady();
+      if (!Number.isFinite(progress)) throw new TypeError("seek requires a finite number");
+      const target = clamp01(progress);
+      if (this.hasAttribute(progressAttribute)) {
+        this.setAttribute(progressAttribute, String(target));
+        return;
+      }
+      this.#run(() => {
+        this.#assertReady();
+        this.#scrollInstantly(target * this.#maxTop);
+        this.#commitScroll();
+        this.#lastFrame = void 0;
+      });
+    }
+    #scrollInstantly(top) {
+      this.scrollTo({ top, behavior: "instant" });
+    }
+    #updateFromNativeScroll() {
+      if (!this.#maxTop || this.scrollTop === this.#lastTop) return;
+      if (this.scrollTop === 0 && !this.clientHeight) {
+        this.#waitForLayout();
+        return;
+      }
+      const paused = this.#stopPlayback();
+      this.#commitScroll();
+      if (paused && this.#maxTop) this.dispatchEvent(new Event("pause"));
+    }
+    #commitScroll(options) {
+      this.#lastTop = this.scrollTop;
+      this.#commitProgress(progressFromScroll(this.#lastTop, this.#maxTop), options);
+    }
+    #commitProgress(progress, { preservePlayPosition = false } = {}) {
+      const connection = this.#connection;
+      const ready = this.#ready;
+      const duration = this.#timeline.duration;
+      const position = progress * duration;
+      if (!preservePlayPosition) this.#playPosition = position;
+      const { current, intervals } = evaluateTimeline(this.#timeline, position);
+      const detail = { progress, position, duration, current: this.#entries[current].element };
+      const rootChanged = progress !== this.progress || position !== this.position || detail.current !== this.current;
+      if (!rootChanged) return;
+      this.#position = detail;
+      this.style.setProperty("--progress", progress);
+      const currentEntry = this.#entries[current];
+      const [outgoing, incoming] = currentEntry.kind === "transition" ? transitionLayers(currentEntry.type, intervals[current].progress) : [];
+      const focused = this.getRootNode().activeElement;
+      let moveFocus = false;
+      const changed = [];
+      for (const [index, entry] of this.#entries.entries()) {
+        const state = intervals[index];
+        if (setIntervalState(entry.element, entry.duration, state)) changed.push([entry.element, state]);
+        if (entry.kind === "section") {
+          if (!state.active && entry.element.contains(focused)) moveFocus = true;
+          const layer = index === current - 1 ? outgoing : index === current + 1 ? incoming : void 0;
+          showSection(entry.element, { ...state, ...layer });
+          for (const effect of entry.effects) {
+            if (showEffect(effect, state.progress) && effect.element.contains(focused)) moveFocus = true;
+          }
+        }
+      }
+      if (ready.status === "pending" && this.#connection === connection) {
+        ready.status = "resolved";
+        ready.resolve();
+      }
+      if (moveFocus && this.#connection === connection) this.focus({ preventScroll: true });
+      this.#notifyProgress(connection, changed, detail);
+    }
+    #notifyProgress(connection, changed, detail) {
+      for (const [element, state] of changed) {
+        if (this.#connection !== connection) return;
+        element.dispatchEvent(new CustomEvent("progresschange", { detail: state }));
+      }
+      if (detail && this.#connection === connection) {
+        this.dispatchEvent(new CustomEvent("progresschange", { detail: { ...detail } }));
+      }
+    }
+    #run(operation) {
+      if (this.#updating) {
+        this.#queue.push(operation);
+        return;
+      }
+      this.#updating = true;
+      const errors = [];
+      for (let next = operation; next; next = this.#queue.shift()) {
+        try {
+          next();
+        } catch (error) {
+          errors.push(error);
+        }
+      }
+      this.#updating = false;
+      for (const error of errors.slice(1)) queueMicrotask(() => {
+        throw error;
+      });
+      if (errors.length) throw errors[0];
+    }
+    play() {
+      this.#assertReady();
+      if (this.hasAttribute(progressAttribute)) {
+        throw new DOMException("Unroll progress is controlled by data-progress", "InvalidStateError");
+      }
+      this.#run(() => {
+        this.#assertReady();
+        if (this.#playing) return;
+        const connection = this.#connection;
+        if (this.progress === 1) {
+          this.#scrollInstantly(0);
+          this.#commitScroll();
+        }
+        if (this.#connection !== connection) return;
+        this.#playPosition = this.position;
+        this.#playing = true;
+        this.#scheduleFrame();
+        this.dispatchEvent(new Event("play"));
+      });
+    }
+    pause() {
+      this.#run(() => {
+        if (this.#stopPlayback()) this.dispatchEvent(new Event("pause"));
+      });
+    }
+    #stopPlayback() {
+      const wasPlaying = this.#playing;
+      this.#playing = false;
+      this.#cancelFrame();
+      return wasPlaying;
+    }
+    #cancelFrame() {
+      if (this.#frame !== null) cancelAnimationFrame(this.#frame);
+      this.#frame = null;
+      this.#lastFrame = void 0;
+    }
+    #scheduleFrame() {
+      const connection = this.#connection;
+      if (this.#frame !== null || !this.#playing || connection.document.hidden) return;
+      this.#frame = requestAnimationFrame((timestamp) => {
+        if (this.#connection !== connection || !this.#playing) return;
+        this.#frame = null;
+        this.#run(() => this.#tick(timestamp, connection));
+      });
+    }
+    #tick(timestamp, connection) {
+      if (connection.document.hidden) {
+        this.#lastFrame = void 0;
+        return;
+      }
+      if (this.scrollTop !== this.#lastTop) {
+        this.#updateFromNativeScroll();
+        return;
+      }
+      if (this.scrollTop === 0 && !this.clientHeight) {
+        this.#waitForLayout();
+        return;
+      }
+      const elapsed = this.#lastFrame === void 0 ? 0 : (timestamp - this.#lastFrame) / 1e3;
+      this.#lastFrame = timestamp;
+      const duration = this.duration;
+      const remaining = duration - this.#playPosition;
+      let advance = elapsed * this.#rate;
+      if (this.#loop) {
+        if (!Number.isFinite(advance)) advance = elapsed % (duration / this.#rate) * this.#rate;
+        advance %= duration;
+      }
+      const target = advance < remaining ? this.#playPosition + advance : this.#loop ? advance - remaining : duration;
+      this.#playPosition = target;
+      this.#scrollInstantly(target / duration * this.#maxTop);
+      this.#commitScroll({ preservePlayPosition: true });
+      if (this.#connection !== connection) return;
+      if (!this.#loop && this.progress === 1) {
+        this.#stopPlayback();
+        this.dispatchEvent(new Event("pause"));
+        if (this.#connection === connection) this.dispatchEvent(new Event("ended"));
+      } else {
+        this.#scheduleFrame();
+      }
+    }
+  };
+
+  // src/index.js
+  for (const [name, constructor] of [
+    ["unroll-section", UnrollSectionElement],
+    ["unroll-transition", UnrollTransitionElement],
+    ["unroll-view", UnrollViewElement]
+  ]) {
+    if (!customElements.get(name)) customElements.define(name, constructor);
+  }
+})();

@@ -1,0 +1,195 @@
+# Unroll
+
+HTML のセクションをスクロール位置に合わせて進める、実行時依存のない Web Components ライブラリです。
+
+[機能紹介の HTML](examples/tour.html) · [導入方法](#導入方法) · [最小構成](#最小構成) · [API リファレンス](docs/api.md) · [サンプル](#サンプル) · [Releases](https://github.com/lizard-isana/unroll/releases)
+
+機能紹介の HTML は、保存してブラウザで開けます。GitHub Pages のトップも同じ機能紹介です。
+
+## 導入方法
+
+すぐに試すには [基本デモの単体 HTML](examples/basic-standalone.html) を保存して開いてください。Unroll 本体を内蔵しているので、このファイルだけで動きます。
+
+### 最小構成
+
+[dist/unroll.js](dist/unroll.js) を `unroll.js` として次の HTML と同じフォルダーに置き、ブラウザで開きます。下にスクロールすると次の画面がフェードで現れ、上に戻ると逆向きに切り替わります。
+
+```html
+<!doctype html>
+<html lang="ja">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>スクロールで画面を切り替える</title>
+<script defer src="./unroll.js"></script>
+
+<unroll-view aria-label="画面切り替えのデモ">
+  <unroll-section>
+    <h1>最初の画面</h1>
+    <p>下にスクロールすると、次の画面が現れます。</p>
+  </unroll-section>
+  <unroll-transition type="fade" duration="0.5"></unroll-transition>
+  <unroll-section>
+    <h2>次の画面</h2>
+    <p>上にスクロールすると、最初の画面に戻ります。</p>
+  </unroll-section>
+</unroll-view>
+</html>
+```
+
+### ES Module で読み込む
+
+HTTP で配信する場合は、リポジトリの `src/` を配置し、最小構成の `<script>` を次の行に置き換えられます。読み込むと Unroll のタグが使えるようになります。
+
+```html
+<script type="module" src="./src/index.js"></script>
+```
+
+## 基本構造とタグ
+
+`unroll-view` の直下に画面と切り替えを並べると、その順番がタイムラインになります。
+
+| タグ | 役割 |
+| --- | --- |
+| `<unroll-view>` | タイムライン全体を包むスクロール領域 |
+| `<unroll-section>` | 見出しや本文など、1 画面に表示する HTML |
+| `<unroll-transition>` | 二つのセクションの間に置く切り替え。効果は `type` で指定 |
+
+セクションとトランジションの `duration="1"` は、`unroll-view` 一画面分のスクロール距離です。最小構成では、最初の画面が `1`、フェードが `0.5`、次の画面が `1` の計 `2.5` 画面分になります。トランジションを省略した箇所では、境界で瞬時に切り替わります。 [タグと属性の詳細](docs/api.md#マークアップ)
+
+## エフェクト
+
+エフェクトは、セクション間の画面切り替えと、セクション内の要素の出現・消失に使えます。方向付きのスライド、拡大・縮小、ぼかしにはフェードが伴います。
+
+| エフェクト | 使える対象 | 出現時の動き |
+| --- | --- | --- |
+| `fade`（既定） | 両方 | 透明な状態から徐々に現れる |
+| `slide-up` | 両方 | 下から上へ移動する |
+| `slide-down` | 両方 | 上から下へ移動する |
+| `slide-left` | 両方 | 右から左へ移動する |
+| `slide-right` | 両方 | 左から右へ移動する |
+| `scale-in` | 両方 | 80% の大きさから等倍へ拡大する |
+| `scale-out` | 両方 | 120% の大きさから等倍へ縮小する |
+| `blur` | 両方 | ぼかしが徐々に取れる |
+| `slide` | セクション間 | 二画面が一緒に上へ移動し、次の画面が下から入る |
+| `none` | セクション内の要素 | 瞬時に表示を切り替える |
+
+### セクション間に適用する
+
+二つの `<unroll-section>` の間に `<unroll-transition>` を置き、`type` に効果名、`duration` に画面単位のスクロール距離を指定します。
+
+```html
+<unroll-view>
+  <unroll-section>最初の画面</unroll-section>
+  <unroll-transition type="slide-up" duration="0.5"></unroll-transition>
+  <unroll-section>次の画面</unroll-section>
+</unroll-view>
+```
+
+この例では、次の画面が下から一画面分移動しながら、前の画面に重なって現れます。切り替えに使うスクロール距離は半画面分です。瞬時に切り替えるには、`duration="0"` を指定するか、`<unroll-transition>` を省略します。 [切り替えの作例](examples/transitions.html) · [API の詳細](docs/api.md#セクション間トランジション)
+
+### セクション内の要素に適用する
+
+段落や図などの HTML 要素に、効果名を `data-unroll-transition`、開始位置を `data-unroll-keyframe` で指定します。次の段落は、セクション内の進行が `0.2` に達すると 40px 下から現れ始めます。
+
+```html
+<p data-unroll-keyframe="0.2" data-unroll-transition="slide-up">
+  スクロールに合わせて現れる段落です。
+</p>
+```
+
+消失も指定するときは、`data-unroll-keyframe` に二つ目の位置を追加します。 [キーフレームの指定方法](#キーフレーム) · [要素エフェクトの作例](examples/effects.html)
+
+## キーフレーム
+
+`data-unroll-keyframe` には、セクション内の `0`〜`1` の進行率を指定します。1 個目の値は出現の開始、2 個目は消失の開始です。
+
+```html
+<p data-unroll-keyframe="0.2 0.75"
+   data-unroll-transition="slide-up fade"
+   data-unroll-duration="0.1 0.2">
+  スクロールに合わせて現れ、あとで消える段落です。
+</p>
+```
+
+この例では `0.2` から `0.3` までの間に下から現れ、`0.75` から `0.95` までの間にフェードで消えます。`data-unroll-duration` の値はセクション内の相対量です。例えばセクションの `duration` が `2` なら、出現の `0.1` には `0.2` 画面分のスクロールを使います。 [キーフレームと区間の詳細](docs/api.md#要素エフェクト)
+
+## CSS
+
+セクション内の要素は、セクション自身の進行率を CSS 変数 `--progress` として継承します。セクションに `<div class="progress-bar" aria-hidden="true"></div>` を置くと、次の CSS でスクロールに合わせてバーを左から伸ばせます。
+
+```css
+.progress-bar {
+  height: 0.5rem;
+  background: steelblue;
+  transform: scaleX(var(--progress, 0));
+  transform-origin: left;
+}
+```
+
+CSS と組み込みエフェクトの両方で同じプロパティを使う場合は、外側の要素にエフェクト、内側の要素に独自の CSS を指定します。インラインの語句を移動・拡縮する場合は、`inline-block` などの変形可能なボックスを使います。 [CSS 変数の詳細](docs/api.md#css-変数)
+
+## JavaScript
+
+`ready` で初期化と計測を待ってから、イベントの購読や操作を行います。次の例は導入時のライブラリ読み込みに加えて、`<script type="module">` 内で実行します。
+
+```js
+await customElements.whenDefined('unroll-view');
+const deck = document.querySelector('unroll-view');
+await deck.ready;
+
+deck.addEventListener('progresschange', ({ detail }) => {
+  console.log(detail.progress);
+});
+
+deck.seek(0.25);
+deck.playbackRate = 0.5;
+deck.play();
+```
+
+`progresschange` は進行状態が変わると通知されます。`seek()` は全体の進行率を `0`〜`1` で受け取り、`play()` / `pause()` で自動再生を操作できます。
+
+外部のスライダーなどから進行を制御するときは、`deck.setAttribute('data-progress', '0.4')` のように属性を更新します。属性を外すと、同じ場面からデッキ内のスクロールに戻れます。 [属性入力の API](docs/api.md#属性から進行を指定する)
+
+## サンプル
+
+以下の作例は、リポジトリのフォルダー構成のまま HTML をダブルクリックすると開けます。`examples/examples.css` と `dist/unroll.js` を参照します。
+
+| 作例 | 試せること |
+| --- | --- |
+| [基本](examples/basic.html) | 二つの画面をスクロールで切り替える |
+| [章の切り替え](examples/transitions.html) | フェード、縦スライド、横からの重ね合わせ、ぼかし |
+| [要素の出現と消失](examples/effects.html) | 章内のキーフレーム、要素への適用 |
+| [シークと自動再生](examples/playback.html) | 再生・一時停止、進行位置、速度、ループ |
+| [外部入力](examples/external-progress.html) | `data-progress` をスライダーから更新し、デッキ内のスクロールに戻す |
+| [長文と動きの軽減](examples/reading.html) | 本文だけのスクロールと `prefers-reduced-motion` |
+
+[基本デモの単体版](examples/basic-standalone.html)は、Unroll 本体と CSS・JavaScript を埋め込んだ HTML です。ファイル 1 枚をコピーして使えます。
+
+初期化に失敗した場合は、セクションが文書の順序で表示されます。表示開始後は各セクションがデッキの高さに収まり、あふれた内容はクリップされます。長い本文にはキーボードでもスクロールできる領域を用意します。
+
+## 開発と動作確認
+
+開発と CI は Node.js 24 系を基準にします。`build:standalone` は配布用 JavaScript、基本デモの単体 HTML、機能ツアーに埋め込まれた本体を更新します。
+
+```sh
+npm ci
+npm test
+npm run build:pages
+npx playwright install chromium firefox webkit
+npm run test:browser
+npm run test:pages
+```
+
+`npm run build:pages` は、機能紹介を `build/pages/index.html` として生成します。`python3 -m http.server 8000 --bind 127.0.0.1 --directory build/pages` でローカル配信できます。公開時のリボンのリンク先は GitHub Actions のリポジトリ名から設定します。 [公開プラン](ai/PUBLIC_RELEASE_PLAN.md)
+
+macOS 27.0.1 上の Playwright 1.62.1 で Chromium 151、Firefox 153、WebKit 26.5 を動作確認しました。実機の iOS Safari、実機タッチ操作、ブラウザの対応下限は未検証です。
+
+MVP は縦方向の独立したスクロール領域と静的なマークアップを対象とします。外部入力はデッキのスクロール入力から切り替えて使用します。接続中のタイムラインやエフェクト指定の変更は、動的に再構築されません。トランジション中は前後のセクションが操作対象から外れます。
+
+公開属性、Promise の寿命、イベント順の詳細は [API リファレンス](docs/api.md) を参照してください。開発の入口は [AGENT.md](AGENT.md) です。
+
+## ライセンスと再配布
+
+Unroll 本体、ドキュメント、サンプルの HTML・CSS・JavaScript は MIT ライセンスです。商用利用や改変、再配布ができます。複製物やコードの実質的な部分を配布する場合は、著作権表示と許諾文を同梱してください。配布用 `unroll.js` と基本デモ・機能ツアーの単体 HTML には、ライセンス全文が含まれています。 [LICENSE](LICENSE)
+
+機能紹介のリボンには GitHub 公式の配布画像を使用しています。 [GitHub Ribbons](https://github.blog/news-insights/github-ribbons/)

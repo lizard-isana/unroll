@@ -1,0 +1,1049 @@
+import assert from 'node:assert/strict';
+import { copyFile, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { createServer } from 'node:http';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { after, before, describe, test } from 'node:test';
+import { pathToFileURL } from 'node:url';
+import { chromium, firefox, webkit } from 'playwright';
+
+const root = new URL('../../', import.meta.url);
+const fixture = '/tests/browser/fixture.html';
+const server = createServer(async (request, response) => {
+  try {
+    const file = new URL(request.url.slice(1), root);
+    if (!file.href.startsWith(root.href)) throw new Error('Outside test directory');
+    const data = await readFile(file);
+    const mime = { js: 'text/javascript', css: 'text/css', webp: 'image/webp', html: 'text/html' };
+    response.setHeader('Content-Type', mime[file.pathname.split('.').at(-1)] ?? 'application/octet-stream');
+    response.end(data);
+  } catch {
+    response.writeHead(404).end();
+  }
+});
+let base;
+
+before(async () => {
+  await new Promise((resolve, reject) => {
+    server.once('error', reject);
+    server.listen(0, '127.0.0.1', resolve);
+  });
+  base = `http://127.0.0.1:${server.address().port}`;
+});
+after(() => { if (server.listening) server.close(); });
+
+const deck = (contents, height = 400) =>
+  `<unroll-view id="deck" style="height:${height}px">${contents}</unroll-view>`;
+
+for (const [name, engine] of Object.entries({ chromium, firefox, webkit })) {
+  describe(name, { timeout: 45_000 }, () => {
+    let browser;
+    before(async () => { browser = await engine.launch(); });
+    after(async () => { await browser?.close(); });
+
+    async function inPage(callback) {
+      const page = await browser.newPage();
+      try {
+        await page.goto(base + fixture);
+        await page.evaluate(() => customElements.whenDefined('unroll-view'));
+        await callback(page);
+      } finally {
+        await page.close();
+      }
+    }
+
+    test('data-progress drives the timeline without a scroll range', () => inPage(async page => {
+      const result = await page.evaluate(async () => {
+        document.body.innerHTML = `
+          <unroll-view data-progress=".500123" style="height:240px">
+            <unroll-section>A</unroll-section><unroll-transition type="fade"></unroll-transition>
+            <unroll-section><p data-unroll-keyframe="1" data-unroll-duration="0">End</p></unroll-section>
+          </unroll-view>
+          <unroll-view data-progress="0x1" style="height:100px">
+            <unroll-section duration=".00001">Short</unroll-section>
+          </unroll-view>
+          <div style="height:1200px"></div>`;
+        const [deck, short] = document.querySelectorAll('unroll-view');
+        await Promise.all([deck.ready, short.ready]);
+        const read = () => [deck.progress, deck.position, deck.current.localName,
+          Number(deck.style.getPropertyValue('--progress'))];
+        const initial = read();
+        const [first, transition, second] = deck.children;
+        const intervals = [first.visible, first.progress, transition.active,
+          Number(transition.style.getPropertyValue('--progress')), second.visible, second.progress];
+        const range = deck.scrollHeight - deck.clientHeight;
+        const initialInvalid = [short.progress, short.duration, short.scrollHeight - short.clientHeight];
+        const events = [];
+        deck.addEventListener('progresschange', event => events.push(event.detail.progress));
+        deck.scrollTop = 100;
+        deck.setAttribute('data-progress', '');
+        deck.setAttribute('data-progress', 'Infinity');
+        const held = [deck.progress, deck.scrollTop];
+        deck.seek(1.2);
+        const end = [deck.progress, deck.getAttribute('data-progress'), deck.querySelector('p').inert];
+        deck.setAttribute('data-progress', '2');
+        deck.setAttribute('data-progress', '-.2');
+        let playError;
+        try { deck.play(); } catch (error) { playError = error.name; }
+        return { initial, intervals, range, initialInvalid, held, end, events, playError };
+      });
+      assert.deepEqual(result, {
+        initial: [0.500123, 0.500123 * 3, 'unroll-transition', 0.500123],
+        intervals: [true, 1, true, 0.500123 * 3 - 1, true, 0],
+        range: 0, initialInvalid: [0, 0.00001, 0], held: [0.500123, 0],
+        end: [1, '1', false], events: [1, 0], playError: 'InvalidStateError',
+      });
+      await page.locator('unroll-view').first().hover();
+      await page.mouse.wheel(0, 150);
+      await page.waitForFunction(() => window.scrollY > 0);
+      assert.equal(await page.locator('unroll-view').first().evaluate(deck => deck.progress), 0);
+    }));
+
+    test('adding and removing data-progress switches sources in notification order', () => inPage(async page => {
+      const result = await page.evaluate(async html => {
+        document.body.innerHTML = html;
+        const deck = document.querySelector('#deck');
+        await deck.ready;
+        const sameReady = deck.ready;
+        const trace = [];
+        for (const type of ['play', 'pause', 'ended', 'progresschange']) {
+          deck.addEventListener(type, () => trace.push([type, deck.progress, deck.playing]));
+        }
+        deck.seek(0.25);
+        deck.play();
+        deck.setAttribute('data-progress', 'invalid');
+        const entered = [deck.progress, deck.playing, deck.scrollTop, trace.splice(0)];
+        deck.addEventListener('progresschange', () => {
+          deck.seek(0.6);
+          deck.setAttribute('data-progress', '0.75');
+        }, { once: true });
+        deck.setAttribute('data-progress', '0.5');
+        const queued = [deck.progress, deck.getAttribute('data-progress'), trace.splice(0)];
+        deck.removeAttribute('data-progress');
+        const restored = [deck.progress, deck.scrollTop, deck.playing, deck.ready === sameReady];
+        deck.scrollTop = 0;
+        await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+        return { entered, queued, restored, scrolled: deck.progress, trace };
+      }, deck('<unroll-section>A</unroll-section><unroll-section>B</unroll-section>', 240));
+      assert.deepEqual(result, {
+        entered: [0.25, false, 0, [
+          ['progresschange', 0.25, false], ['play', 0.25, true], ['pause', 0.25, false],
+        ]],
+        queued: [0.75, '0.75', [
+          ['progresschange', 0.5, false], ['progresschange', 0.6, false], ['progresschange', 0.75, false],
+        ]],
+        restored: [0.75, 360, false, true],
+        scrolled: 0, trace: [['progresschange', 0, false]],
+      });
+    }));
+
+    test('data-progress waits for a visible layout and preserves the last input while hidden', () => inPage(async page => {
+      const result = await page.evaluate(async () => {
+        document.body.innerHTML = `<div hidden><unroll-view data-progress="0.3" style="height:200px">
+          <unroll-section>A</unroll-section>
+        </unroll-view></div>`;
+        const deck = document.querySelector('unroll-view');
+        const container = deck.parentElement;
+        const advance = () => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+        const initial = deck.ready;
+        deck.setAttribute('data-progress', '0.4');
+        await advance();
+        const before = [deck.duration, deck.current, deck.ready === initial];
+        container.hidden = false;
+        await initial;
+        const first = [deck.progress, deck.duration];
+        container.hidden = true;
+        await advance();
+        const afterHide = [deck.progress, deck.current, deck.ready === initial];
+        const visible = deck.ready;
+        deck.setAttribute('data-progress', '0.625');
+        deck.setAttribute('data-progress', '');
+        deck.removeAttribute('data-progress');
+        container.hidden = false;
+        await visible;
+        return { before, first, afterHide, restored: [deck.progress, deck.scrollTop, deck.ready === visible] };
+      });
+      assert.deepEqual(result, {
+        before: [0, null, true], first: [0.4, 1], afterHide: [0, null, false],
+        restored: [0.625, 125, true],
+      });
+    }));
+
+    test('native endpoint, short range, resize and sticky stage', () => inPage(async page => {
+      await page.evaluate(html => { document.body.innerHTML = html; },
+        deck('<unroll-section duration="0.633"><p id="marker">First</p></unroll-section><unroll-section duration="0.777"><p id="last" data-unroll-keyframe="1" data-unroll-duration="0">Last</p></unroll-section>', 301.375));
+      const result = await page.evaluate(async short => {
+        const deck = document.querySelector('#deck');
+        await deck.ready;
+        const marker = document.querySelector('#marker');
+        const last = document.querySelector('#last');
+        const initialY = marker.getBoundingClientRect().y;
+        deck.seek(0.19);
+        const sticky = Math.abs(marker.getBoundingClientRect().y - initialY) < 1;
+        const original = deck.progress;
+        const samePromise = deck.ready;
+        const positions = [];
+        deck.addEventListener('progresschange', event => positions.push(event.detail.progress));
+        deck.style.height = '355.625px';
+        await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+        const resized = Math.abs(original - deck.progress) <= 1 / (deck.scrollHeight - deck.clientHeight);
+        const sameReady = samePromise === deck.ready;
+        const peek = positions.includes(1);
+        deck.scrollTo({ top: deck.scrollHeight, behavior: 'instant' });
+        await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+        const readEnd = () => [deck.progress, deck.current.progress, last.inert, getComputedStyle(last).visibility];
+        const native = readEnd();
+        deck.seek(-8);
+        const start = deck.progress;
+        deck.seek(8);
+        const seek = readEnd();
+        document.body.insertAdjacentHTML('beforeend', short.replace('id="deck"', 'id="short"'));
+        const small = document.querySelector('#short');
+        await small.ready;
+        small.seek(0.5);
+        return { sticky, resized, sameReady, peek, native, seek, start, middle: small.progress,
+          middleHidden: small.querySelector('p').inert };
+      }, deck('<unroll-section duration="0.01"><p data-unroll-keyframe="1" data-unroll-duration="0">End</p></unroll-section>', 200));
+      assert.deepEqual(result.native, [1, 1, false, 'visible']);
+      assert.deepEqual(result.seek, result.native);
+      assert.equal(result.start, 0);
+      assert.equal(result.sticky && result.resized && result.sameReady && !result.peek, true);
+      assert.ok(result.middle > 0 && result.middle < 1);
+      assert.equal(result.middleHidden, true);
+    }));
+
+    test('ready waits across connection changes and rejects invalid hidden markup', () => inPage(async page => {
+      const result = await page.evaluate(async html => {
+        const host = document.createElement('div');
+        host.hidden = true;
+        document.body.append(host);
+        const wrapper = document.createElement('div');
+        wrapper.innerHTML = html;
+        const deck = wrapper.firstElementChild;
+        const initial = deck.ready;
+        const errorName = method => {
+          try { deck[method](0.25); } catch (error) { return error.name; }
+        };
+        const initialError = errorName('seek');
+        host.append(deck);
+        await Promise.resolve();
+        deck.remove();
+        host.append(deck);
+        const sameInitial = initial === deck.ready;
+        host.hidden = false;
+        await initial;
+        deck.seek(0.37);
+        const original = deck.progress;
+        host.hidden = true;
+        await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+        const hidden = deck.ready;
+        const waiting = [deck.duration, deck.position, deck.progress, deck.current, deck.playing, errorName('play')];
+        host.hidden = false;
+        await hidden;
+        const restored = Math.abs(deck.progress - original) <= 1 / (deck.scrollHeight - deck.clientHeight);
+        deck.remove();
+        host.hidden = true;
+        host.append(deck);
+        const next = deck.ready;
+        const nextError = errorName('seek');
+        host.hidden = false;
+        await next;
+        deck.seek(1);
+        const endpoint = deck.progress;
+        const second = document.createElement('div');
+        second.hidden = true;
+        document.body.append(second);
+        second.innerHTML = '<unroll-view><unroll-section><p data-unroll-keyframe="">bad</p></unroll-section></unroll-view>';
+        const invalid = second.firstElementChild;
+        const rejected = await invalid.ready.then(() => false, error => error.message.includes('keyframe'));
+        invalid.remove();
+        invalid.querySelector('p').removeAttribute('data-unroll-keyframe');
+        second.append(invalid);
+        second.hidden = false;
+        await invalid.ready;
+        return { initialError, sameInitial, renewed: hidden !== initial && next !== hidden,
+          waiting, restored, nextError, endpoint, rejected, independent: deck.progress === 1 && invalid.progress === 0 };
+      }, deck('<unroll-section><p>Content</p></unroll-section>'));
+      assert.deepEqual(result, {
+        initialError: 'InvalidStateError', sameInitial: true, renewed: true,
+        waiting: [0, 0, 0, null, false, 'InvalidStateError'], restored: true,
+        nextError: 'InvalidStateError', endpoint: 1, rejected: true, independent: true,
+      });
+    }));
+
+    test('public API validates inputs and rejects malformed decks atomically', () => inPage(async page => {
+      const result = await page.evaluate(async ({ valid, invalid }) => {
+        const rejection = async html => {
+          document.body.innerHTML = html;
+          const deck = document.querySelector('unroll-view');
+          try { await deck.ready; } catch (error) {
+            return [error.name, deck.duration, deck.current, deck.progress];
+          }
+          return [];
+        };
+        const failures = [];
+        for (const html of invalid) failures.push(await rejection(html));
+        document.body.innerHTML = valid;
+        const deck = document.querySelector('#deck');
+        await deck.ready;
+        const errorName = action => {
+          try { action(); } catch (error) { return error.name; }
+        };
+        const rate = value => errorName(() => { deck.playbackRate = value; });
+        const seek = value => errorName(() => deck.seek(value));
+        return { failures, invalidRate: [rate('1'), rate(0), rate(Infinity)], invalidSeek: [seek('1'), seek(NaN)],
+          stillValid: [deck.playbackRate, deck.progress, deck.current.visible] };
+      }, {
+        valid: deck('<unroll-section>Valid</unroll-section>'),
+        invalid: [
+          deck(''), deck('<div>Unknown child</div>'), deck('<unroll-section duration="3px"></unroll-section>'),
+          deck('<unroll-transition></unroll-transition><unroll-section></unroll-section>'),
+          deck('<unroll-section></unroll-section><unroll-transition type="unknown"></unroll-transition><unroll-section></unroll-section>'),
+          deck('<unroll-section><unroll-view><unroll-section></unroll-section></unroll-view></unroll-section>'),
+        ],
+      });
+      assert.equal(result.failures.length, 6);
+      assert.ok(result.failures.every(([name, duration, current, progress]) =>
+        ['TypeError', 'RangeError'].includes(name) && duration === 0 && current === null && progress === 0));
+      assert.deepEqual(result.invalidRate, ['TypeError', 'RangeError', 'RangeError']);
+      assert.deepEqual(result.invalidSeek, ['TypeError', 'TypeError']);
+      assert.deepEqual(result.stillValid, [1, 0, true]);
+    }));
+
+    test('stacked sections only accept pointer input in the active section', () => inPage(async page => {
+      await page.evaluate(html => { document.body.innerHTML = html; }, deck(`
+        <unroll-section><button>A</button><input aria-label="First section input"></unroll-section>
+        <unroll-transition type="fade"></unroll-transition>
+        <unroll-section><button>B</button></unroll-section>
+        <unroll-transition type="slide"></unroll-transition>
+        <unroll-section><button>C</button></unroll-section>`));
+      const box = await page.locator('#deck').boundingBox();
+      await page.evaluate(async () => {
+        const deck = document.querySelector('#deck');
+        await deck.ready;
+        deck.dataset.clicked = '';
+        for (const button of deck.querySelectorAll('button')) {
+          button.addEventListener('click', () => { deck.dataset.clicked += button.textContent; });
+        }
+      });
+      for (const [position, y] of [[0, 10], [1.5, 10], [2.5, 10], [3.5, 210], [4.5, 10], [0, 10]]) {
+        await page.locator('#deck').evaluate((deck, position) => deck.seek(position / deck.duration), position);
+        await page.mouse.click(box.x + 10, box.y + y);
+      }
+      assert.equal(await page.locator('#deck').getAttribute('data-clicked'), 'ABCA');
+      await page.locator('#deck').focus();
+      await page.keyboard.press('Tab');
+      assert.equal(await page.locator('unroll-section').first().evaluate(section => section.contains(document.activeElement)), true);
+      await page.getByRole('button', { name: 'A', exact: true }).focus();
+      await page.keyboard.press('Enter');
+      assert.equal(await page.locator('#deck').getAttribute('data-clicked'), 'ABCAA');
+    }));
+
+    test('an invalid deck displays readable sections and links in normal document flow', () => inPage(async page => {
+      await page.evaluate(() => {
+        document.body.innerHTML = `
+          <unroll-view id="deck">
+            <unroll-section duration="invalid"><p>First section</p></unroll-section>
+            <unroll-transition></unroll-transition>
+            <unroll-section><p><a href="#after">Last section</a></p></unroll-section>
+          </unroll-view>
+          <p id="after">After the deck</p>`;
+      });
+      const result = await page.locator('#deck').evaluate(async deck => {
+        const error = await deck.ready.then(() => null, error => error.name);
+        const [first, last] = [...deck.querySelectorAll('unroll-section p')].map(p => p.getBoundingClientRect());
+        const link = deck.querySelector('a').getBoundingClientRect();
+        return {
+          error, current: deck.current, sequential: first.bottom <= last.top, fitsDeck: last.bottom <= deck.getBoundingClientRect().bottom,
+          clickable: document.elementFromPoint(link.x + 2, link.y + 2)?.localName === 'a',
+          naturalHeight: deck.clientHeight < window.innerHeight,
+        };
+      });
+      assert.deepEqual(result, { error: 'RangeError', current: null, sequential: true, fitsDeck: true,
+        clickable: true, naturalHeight: true });
+      await page.getByRole('link', { name: 'Last section' }).click();
+      assert.equal(new URL(page.url()).hash, '#after');
+    }));
+
+    test('transition states, focus and reentrant notification order', () => inPage(async page => {
+      const result = await page.evaluate(async html => {
+        document.body.innerHTML = html;
+        const deck = document.querySelector('#deck');
+        await deck.ready;
+        const [a, fade, b, slide, c] = deck.children;
+        a.querySelector('button').focus();
+        const trace = [];
+        for (const node of [a, fade, b, slide, c, deck]) {
+          node.addEventListener('progresschange', event => {
+            trace.push([node.id, deck.position, event.bubbles, event.composed, event.cancelable]);
+            if (node === fade && fade.active) deck.seek(0.7);
+          });
+        }
+        const seek = position => deck.seek(position / deck.duration);
+        seek(1.5);
+        const afterReentry = [deck.position, deck.current.id, document.activeElement.id];
+        const recordAppearance = position => {
+          seek(position);
+          return [a, b, c].map(section => {
+            const style = getComputedStyle(section.shadowRoot.querySelector('.layer'));
+            return [section.visible, section.active, section.progress, style.opacity, style.transform];
+          });
+        };
+        const mid = recordAppearance(3.5);
+        recordAppearance(5);
+        const reverse = recordAppearance(3.5);
+        const restored = recordAppearance(2.5);
+        const traceLength = trace.length;
+        await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+        return { afterReentry, first: trace.slice(0, 4), mid, reverse, restored,
+          duplicates: trace.length - traceLength };
+      }, deck('<unroll-section id="a"><button>A</button></unroll-section><unroll-transition id="fade"></unroll-transition><unroll-section id="b">B</unroll-section><unroll-transition id="slide" type="slide"></unroll-transition><unroll-section id="c">C</unroll-section>'));
+      assert.deepEqual(result.first, [
+        ['a', 1.5, false, false, false], ['fade', 1.5, false, false, false],
+        ['b', 1.5, false, false, false], ['deck', 1.5, false, false, false],
+      ]);
+      assert.deepEqual(result.afterReentry, [3.5, 'slide', 'deck']);
+      assert.deepEqual(result.mid, result.reverse);
+      assert.deepEqual(result.mid.map(state => state.slice(0, 4)), [[false, false, 1, '0'], [true, false, 1, '1'], [true, false, 0, '1']]);
+      assert.ok(result.mid[1][4].endsWith(', -200)'));
+      assert.ok(result.mid[2][4].endsWith(', 200)'));
+      assert.deepEqual(result.restored[1], [true, true, 0.5, '1', 'none']);
+      assert.equal(result.duplicates, 0);
+    }));
+
+    test('section effect presets overlay the incoming section and reset at the boundary', () => inPage(async page => {
+      const types = ['slide-up', 'slide-down', 'slide-left', 'slide-right', 'scale-in', 'scale-out', 'blur'];
+      const section = `<unroll-section>
+        <p data-unroll-keyframe="0.25" data-unroll-transition="none">Section content</p>
+      </unroll-section>`;
+      const content = section + types.map(type => `<unroll-transition type="${type}"></unroll-transition>${section}`).join('');
+      const result = await page.evaluate(async html => {
+        document.body.innerHTML = html;
+        const deck = document.querySelector('#deck');
+        deck.style.width = '600px';
+        await deck.ready;
+
+        const transitions = [...deck.querySelectorAll('unroll-transition')];
+        const seek = position => deck.seek(position / deck.duration);
+        const appearance = section => {
+          const layer = section.shadowRoot.querySelector('.layer');
+          const style = getComputedStyle(layer);
+          const matrix = new DOMMatrix(style.transform === 'none' ? undefined : style.transform);
+          return {
+            opacity: Number(style.opacity),
+            scale: Number(matrix.a.toFixed(6)),
+            offset: [matrix.e, matrix.f],
+            transform: style.transform,
+            filter: style.filter,
+            willChange: style.willChange,
+            zIndex: style.zIndex,
+            progress: section.progress,
+            inert: layer.inert,
+            itemInert: section.firstElementChild.inert,
+          };
+        };
+
+        return transitions.map((transition, index) => {
+          const previous = transition.previousElementSibling;
+          const next = transition.nextElementSibling;
+          const start = 2 * index + 1;
+          seek(start);
+          const initial = appearance(next);
+          seek(start + 0.5);
+          const outgoing = appearance(previous);
+          const incoming = appearance(next);
+          const current = deck.current === transition;
+          const transitionProgress = transition.progress;
+          seek(start + 1);
+          const completed = appearance(next);
+          const hidden = appearance(previous);
+          seek(start + 0.5);
+          const reverse = appearance(next);
+          seek(start - 0.5);
+          const rewound = appearance(previous);
+          return { initial, outgoing, incoming, current, transitionProgress, completed, hidden, reverse, rewound,
+            size: [next.clientWidth, next.clientHeight] };
+        });
+      }, deck(content));
+
+      const [width, height] = result[0].size;
+      const midpoints = [
+        [1, [0, height / 2], 'none'], [1, [0, -height / 2], 'none'],
+        [1, [width / 2, 0], 'none'], [1, [-width / 2, 0], 'none'],
+        [0.9, [0, 0], 'none'], [1.1, [0, 0], 'none'], [1, [0, 0], 'blur(4px)'],
+      ];
+      const neutral = {
+        opacity: 1, scale: 1, offset: [0, 0], transform: 'none', filter: 'none', willChange: 'auto', zIndex: 'auto',
+      };
+      for (const [index, { initial, outgoing, incoming, current, transitionProgress, completed, hidden, reverse, rewound }] of result.entries()) {
+        const type = types[index];
+        assert.equal(initial.opacity, 0, type);
+        assert.equal(current, true, type);
+        assert.equal(transitionProgress, 0.5, type);
+        assert.deepEqual(outgoing, { ...neutral, progress: 1, inert: true, itemInert: false }, type);
+        assert.deepEqual([incoming.scale, incoming.offset, incoming.filter], midpoints[index], type);
+        assert.equal(incoming.willChange, type === 'blur' ? 'filter' : 'auto', type);
+        assert.deepEqual([incoming.opacity, incoming.zIndex, incoming.progress, incoming.inert, incoming.itemInert],
+          [0.5, '1', 0, true, true], type);
+        assert.deepEqual(completed, { ...neutral, progress: 0, inert: false, itemInert: true }, type);
+        assert.deepEqual(hidden, { ...neutral, opacity: 0, progress: 1, inert: true, itemInert: false }, type);
+        assert.deepEqual(reverse, incoming, type);
+        assert.deepEqual(rewound, { ...neutral, progress: 0.5, inert: false, itemInert: false }, type);
+      }
+    }));
+
+    test('section stacking stays local by default and allows a CSS override per section', () => inPage(async page => {
+      await page.evaluate(async html => {
+        document.body.innerHTML = html;
+        const deck = document.querySelector('#deck');
+        await deck.ready;
+      }, deck(`
+        <unroll-section style="--unroll-background:#fff">
+          <div style="position:absolute;inset:0 0 50%;z-index:-1;background:#f00"></div>
+          <div style="position:absolute;inset:50% 0 0;z-index:10;background:#f00"></div>
+        </unroll-section>
+        <unroll-transition></unroll-transition>
+        <unroll-section style="--unroll-background:#fff">
+          <div style="position:absolute;inset:0;z-index:-1;background:#00f"></div>
+        </unroll-section>
+      `));
+      const view = page.locator('#deck');
+      async function sampleColors() {
+        const screenshot = await view.screenshot({ animations: 'allow' });
+        return page.evaluate(async png => {
+          const image = new Image();
+          image.src = 'data:image/png;base64,' + png;
+          await image.decode();
+          const canvas = document.createElement('canvas');
+          canvas.width = image.width;
+          canvas.height = image.height;
+          const context = canvas.getContext('2d');
+          context.drawImage(image, 0, 0);
+          return [0.25, 0.75].map(fraction =>
+            Array.from(context.getImageData(20, Math.floor(image.height * fraction), 1, 1).data));
+        }, screenshot.toString('base64'));
+      }
+
+      const red = [[255, 0, 0, 255], [255, 0, 0, 255]];
+      assert.deepEqual(await sampleColors(), red);
+      await view.evaluate(deck => deck.seek(0.5));
+      for (const [r, g, b, a] of await sampleColors()) {
+        assert.ok(Math.abs(r - 128) <= 2 && g === 0 && Math.abs(b - 128) <= 2 && a === 255, [r, g, b, a]);
+      }
+      await view.evaluate(deck => deck.seek(0));
+      assert.deepEqual(await sampleColors(), red);
+
+      await page.addStyleTag({ content: 'unroll-section.shared-stacking { --unroll-isolation: auto; }' });
+      await view.locator('unroll-section').first().evaluate(section => section.classList.add('shared-stacking'));
+      await view.evaluate(deck => deck.seek(0.5));
+      const [[r, g, b, a], foreground] = await sampleColors();
+      assert.ok(Math.abs(r - 128) <= 2 && Math.abs(g - 128) <= 2 && b === 255 && a === 255, [r, g, b, a]);
+      assert.deepEqual(foreground, red[1]);
+      await view.evaluate(deck => deck.seek(1));
+      assert.deepEqual(await sampleColors(), [[0, 0, 255, 255], [0, 0, 255, 255]]);
+    }));
+
+    test('fade, slide, scale, blur and instant effects preserve layout and author state', () => inPage(async page => {
+      const types = ['none', 'fade', 'slide-up', 'slide-down', 'slide-left', 'slide-right', 'scale-in', 'scale-out', 'blur'];
+      const effects = types.map(type =>
+        `<button data-unroll-keyframe="0.25" data-unroll-duration="0.25" data-unroll-transition="${type}">${type}</button>`).join('');
+      const result = await page.evaluate(async html => {
+        document.body.innerHTML = html;
+        const deck = document.querySelector('#deck');
+        await deck.ready;
+        const buttons = [...deck.querySelectorAll('button')];
+        const [none, fade, , , , , , , blur, mixed, author] = buttons;
+        const width = fade.offsetWidth;
+        const before = buttons.map(button => [button.inert, getComputedStyle(button).visibility]);
+        deck.seek(0.25);
+        const start = [none.inert, fade.inert];
+        deck.seek(0.375);
+        const read = () => buttons.slice(0, 9).map(button => {
+          const style = getComputedStyle(button);
+          const matrix = new DOMMatrix(style.transform === 'none' ? undefined : style.transform);
+          return [Number(style.opacity), Number(matrix.a.toFixed(6)), matrix.e, matrix.f, style.filter];
+        });
+        const mid = read();
+        const observed = [];
+        deck.addEventListener('progresschange', () => observed.push(getComputedStyle(mixed).opacity));
+        deck.seek(0.5);
+        const full = buttons.slice(0, 9).map(button => {
+          const style = getComputedStyle(button);
+          return [style.opacity, style.transform, style.filter];
+        });
+        mixed.focus();
+        deck.seek(0.875);
+        const exit = [getComputedStyle(mixed).transform, getComputedStyle(mixed).opacity];
+        deck.seek(1);
+        const focus = document.activeElement === deck;
+        deck.seek(0.375);
+        const reverse = read();
+        const layout = fade.offsetWidth === width;
+        deck.remove();
+        return { before, start, mid, full, exit, focus, reverse, layout, observed,
+          preserved: [author.inert, blur.style.filter, mixed.style.transform, fade.inert] };
+      }, deck(`<unroll-section>${effects}<div data-unroll-keyframe="0"><button data-unroll-keyframe="0.25 0.75" data-unroll-duration="0.25" data-unroll-transition="slide-up fade">Mixed</button></div><button inert data-unroll-keyframe="0.25">Author inert</button></unroll-section>`));
+      assert.ok(result.before.every(state => state[0] && state[1] === 'hidden'));
+      assert.deepEqual(result.start, [false, true]);
+      assert.deepEqual(result.mid, [
+        [1, 1, 0, 0, 'none'], [0.5, 1, 0, 0, 'none'],
+        [0.5, 1, 0, 20, 'none'], [0.5, 1, 0, -20, 'none'],
+        [0.5, 1, 20, 0, 'none'], [0.5, 1, -20, 0, 'none'],
+        [0.5, 0.9, 0, 0, 'none'], [0.5, 1.1, 0, 0, 'none'], [0.5, 1, 0, 0, 'blur(4px)'],
+      ]);
+      assert.ok(result.full.every(state => state.join(' ') === '1 none none'));
+      assert.deepEqual(result.exit, ['none', '0.5']);
+      assert.equal(result.observed[1], '0.5');
+      assert.equal(result.focus && result.layout, true);
+      assert.deepEqual(result.reverse, result.mid);
+      assert.deepEqual(result.preserved, [true, '', '', false]);
+    }));
+
+    test('inline motion works on an inline-block box without forcing that layout on inline text', () => inPage(async page => {
+      const result = await page.evaluate(async html => {
+        document.body.innerHTML = html;
+        const deck = document.querySelector('#deck');
+        await deck.ready;
+        const inline = deck.querySelector('#inline');
+        const box = deck.querySelector('#box');
+        deck.seek(1);
+        const full = [inline, box].map(element => element.getBoundingClientRect().y);
+        deck.seek(0.25);
+        return [inline, box].map((element, index) => ({
+          offset: element.getBoundingClientRect().y - full[index],
+          rectCount: element.getClientRects().length,
+        }));
+      }, deck('<unroll-section><p style="width:8ch"><span id="inline" data-unroll-keyframe="0" data-unroll-duration="0.5" data-unroll-transition="slide-up">first second</span></p><p style="width:8ch"><span id="box" style="display:inline-block" data-unroll-keyframe="0" data-unroll-duration="0.5" data-unroll-transition="slide-up">first second</span></p></unroll-section>'));
+      assert.ok(result[0].rectCount > 1);
+      assert.deepEqual([result[0].offset, result[1].offset, result[1].rectCount], [0, 20, 1]);
+    }));
+
+    test('playback reuses actual scroll, accumulates low speeds and sends terminal events once', () => inPage(async page => {
+      const result = await page.evaluate(async html => {
+        document.body.innerHTML = html;
+        const deck = document.querySelector('#deck');
+        await deck.ready;
+        const last = deck.querySelector('p');
+        let pending;
+        let now = 100;
+        window.requestAnimationFrame = callback => { pending = callback; return 1; };
+        window.cancelAnimationFrame = () => { pending = undefined; };
+        const frame = elapsed => {
+          const callback = pending;
+          pending = undefined;
+          callback?.(now += elapsed);
+        };
+        const trace = [];
+        for (const type of ['play', 'pause', 'ended', 'progresschange']) {
+          deck.addEventListener(type, () => trace.push([type, deck.progress, deck.playing]));
+        }
+        deck.playbackRate = 0.01;
+        deck.play();
+        deck.play();
+        for (let i = 0; i < 30; i++) frame(16);
+        const moved = deck.progress > 0;
+        deck.seek(1);
+        const sync = [deck.progress, deck.playing, last.inert, trace.at(-1)[0]];
+        frame(16);
+        const ended = trace.slice(-2);
+        deck.play();
+        const restart = deck.progress;
+        deck.seek(1);
+        deck.seek(0.4);
+        frame(16);
+        const escaped = deck.playing && deck.progress === 0.4;
+        deck.seek(1);
+        deck.pause();
+        frame(16);
+        const endedCount = trace.filter(item => item[0] === 'ended').length;
+        deck.loop = true;
+        deck.playbackRate = 2;
+        deck.seek(0.75);
+        deck.play();
+        frame(16);
+        frame(250);
+        const loop = [deck.progress, deck.playing];
+        Object.defineProperty(document, 'hidden', { configurable: true, value: true });
+        document.dispatchEvent(new Event('visibilitychange'));
+        frame(5000);
+        Object.defineProperty(document, 'hidden', { configurable: true, value: false });
+        document.dispatchEvent(new Event('visibilitychange'));
+        frame(5000);
+        const resumed = [deck.progress, deck.playing];
+        deck.playbackRate = Number.MAX_VALUE;
+        frame(2000);
+        const largeRate = Number.isFinite(deck.progress) && deck.playing;
+        deck.remove();
+        frame(16);
+        return { moved, sync, ended, restart, escaped, endedCount, loop, resumed, largeRate,
+          detached: [deck.progress, deck.playing, Boolean(pending)] };
+      }, deck('<unroll-section><p data-unroll-keyframe="1" data-unroll-duration="0">End</p></unroll-section>'));
+      assert.deepEqual(result, {
+        moved: true, sync: [1, true, false, 'progresschange'],
+        ended: [['pause', 1, false], ['ended', 1, false]],
+        restart: 0, escaped: true, endedCount: 1, loop: [0.25, true], resumed: [0.25, true], largeRate: true,
+        detached: [0, false, false],
+      });
+    }));
+
+    test('play and pause queued by one notification apply in call order', () => inPage(async page => {
+      const result = await page.evaluate(async html => {
+        document.body.innerHTML = html;
+        const deck = document.querySelector('#deck');
+        await deck.ready;
+        window.requestAnimationFrame = () => 1;
+        window.cancelAnimationFrame = () => {};
+        const trace = [];
+        for (const type of ['play', 'pause']) deck.addEventListener(type, () => trace.push(type));
+        const runInNotification = calls => {
+          const handler = () => {
+            deck.removeEventListener('progresschange', handler);
+            for (const call of calls) deck[call]();
+          };
+          deck.addEventListener('progresschange', handler);
+          deck.seek(deck.progress === 0.25 ? 0.5 : 0.25);
+          return [deck.playing, trace.splice(0)];
+        };
+        const playPause = runInNotification(['play', 'pause']);
+        const pausePlay = runInNotification(['pause', 'play']);
+        const playingPausePlay = runInNotification(['pause', 'play']);
+        deck.pause();
+        deck.pause();
+        const idempotent = [deck.playing, trace.splice(0)];
+        return { playPause, pausePlay, playingPausePlay, idempotent };
+      }, deck('<unroll-section></unroll-section><unroll-section></unroll-section>'));
+      assert.deepEqual(result, {
+        playPause: [false, ['play', 'pause']],
+        pausePlay: [true, ['play']],
+        playingPausePlay: [true, ['pause', 'play']],
+        idempotent: [false, ['pause']],
+      });
+    }));
+
+    test('a throwing queued call does not strand the calls queued after it', () => inPage(async page => {
+      const result = await page.evaluate(async html => {
+        document.body.innerHTML = html;
+        const deck = document.querySelector('#deck');
+        await deck.ready;
+        window.requestAnimationFrame = () => 1;
+        window.cancelAnimationFrame = () => {};
+        deck.play();
+        const handler = () => {
+          deck.removeEventListener('progresschange', handler);
+          deck.scrollTo = () => { throw new Error('queued failure'); };
+          deck.seek(0.75);
+          deck.pause();
+        };
+        deck.addEventListener('progresschange', handler);
+        let caught;
+        try {
+          deck.seek(0.25);
+        } catch (error) {
+          caught = error.message;
+        }
+        delete deck.scrollTo;
+        const afterFailure = [caught, deck.playing, deck.progress];
+        deck.seek(0.5);
+        return { afterFailure, later: [deck.playing, deck.progress] };
+      }, deck('<unroll-section></unroll-section><unroll-section></unroll-section>'));
+      assert.deepEqual(result, { afterFailure: ['queued failure', false, 0.25], later: [false, 0.5] });
+    }));
+
+    test('ready works without Promise.withResolvers', async t => {
+      const page = await browser.newPage();
+      t.after(() => page.close());
+      await page.addInitScript(() => { delete Promise.withResolvers; });
+      await page.goto(base + fixture);
+      const result = await page.evaluate(async html => {
+        await customElements.whenDefined('unroll-view');
+        document.body.innerHTML = html;
+        const deck = document.querySelector('#deck');
+        await deck.ready;
+        deck.seek(1);
+        return ['withResolvers' in Promise, deck.progress];
+      }, deck('<unroll-section></unroll-section><unroll-section></unroll-section>'));
+      assert.deepEqual(result, [false, 1]);
+    });
+
+    test('native wheel and keyboard input take over without cancelling scroll', () => inPage(async page => {
+      await page.evaluate(async html => {
+        document.body.innerHTML = html;
+        const deck = document.querySelector('#deck');
+        await deck.ready;
+        deck.playbackRate = 0.05;
+        deck.play();
+      }, deck('<unroll-section>First</unroll-section><unroll-section>Second</unroll-section>'));
+      const locator = page.locator('#deck');
+      await locator.hover({ position: { x: 40, y: 80 } });
+      await page.mouse.wheel(0, 120);
+      await page.waitForFunction(() => {
+        const deck = document.querySelector('#deck');
+        return deck.progress > 0 && !deck.playing;
+      }, null, { timeout: 5000 });
+      const beforeKey = await locator.evaluate(deck => {
+        deck.play();
+        return deck.progress;
+      });
+      await locator.press('End');
+      await page.waitForFunction(() => {
+        const deck = document.querySelector('#deck');
+        return deck.progress === 1 && !deck.playing;
+      }, null, { timeout: 5000 });
+      assert.ok(beforeKey < 1);
+      await locator.evaluate(deck => {
+        deck.seek(0.3);
+        deck.play();
+        deck.scrollTo({ top: 0, behavior: 'instant' });
+      });
+      await page.waitForFunction(() => {
+        const deck = document.querySelector('#deck');
+        return deck.progress === 0 && !deck.playing;
+      }, null, { timeout: 5000 });
+    }));
+
+    for (const [label, script] of [
+      ['a deferred', '<script defer src="./unroll.js"></script>'],
+      ['a blocking head', '<script src="./unroll.js"></script>'],
+    ]) test(`the classic bundle registers the components via ${label} script tag`, async t => {
+      const temp = await mkdtemp(join(tmpdir(), 'unroll-script-'));
+      t.after(() => rm(temp, { recursive: true, force: true }));
+      const file = join(temp, 'index.html');
+      await Promise.all([
+        copyFile(new URL('dist/unroll.js', root), join(temp, 'unroll.js')),
+        writeFile(file, `<!doctype html>
+<head>${script}</head>
+<unroll-view>
+  <unroll-section>Start</unroll-section>
+  <unroll-transition type="fade"></unroll-transition>
+  <unroll-section><p data-unroll-keyframe="1" data-unroll-duration="0">End</p></unroll-section>
+</unroll-view>`),
+      ]);
+      const page = await browser.newPage();
+      t.after(() => page.close());
+      const errors = [];
+      page.on('pageerror', error => errors.push(error.message));
+      page.on('console', message => { if (message.type() === 'error') errors.push(message.text()); });
+      await page.goto(pathToFileURL(file).href);
+      const states = await page.locator('unroll-view').evaluate(async deck => {
+        await deck.ready;
+        const first = deck.current.textContent;
+        deck.seek(0.5);
+        const middle = deck.current.localName;
+        deck.seek(1);
+        return [first, middle, deck.current.textContent, deck.progress, deck.querySelector('p').inert];
+      });
+      assert.deepEqual(states, ['Start', 'unroll-transition', 'End', 1, false]);
+      assert.deepEqual(errors, []);
+    });
+
+    test('basic standalone runs from file:// after copying only the HTML', async () => {
+      const temp = await mkdtemp(join(tmpdir(), 'unroll-standalone-'));
+      const file = join(temp, 'basic-standalone.html');
+      const url = pathToFileURL(file).href;
+      const page = await browser.newPage();
+      try {
+        await copyFile(new URL('examples/basic-standalone.html', root), file);
+        const requests = [];
+        const errors = [];
+        page.on('request', request => requests.push(request.url()));
+        page.on('pageerror', error => errors.push(error.message));
+        await page.goto(url);
+        const view = page.locator('unroll-view');
+        const state = await view.evaluate(async deck => {
+          if (!deck.ready) return null;
+          await deck.ready;
+          const title = () => deck.current.querySelector('h2').textContent;
+          const initial = title();
+          deck.seek(0.5);
+          const transition = deck.current.getAttribute('type');
+          deck.seek(1);
+          const end = title();
+          deck.seek(0);
+          return [initial, transition, end, title()];
+        });
+        assert.deepEqual(state, ['最初の画面', 'fade', '次の画面', '最初の画面']);
+        await view.press('End');
+        await page.waitForFunction(() => document.querySelector('unroll-view').progress === 1, null, { timeout: 5000 });
+        assert.deepEqual(requests.filter(request => request !== url), []);
+        assert.deepEqual(errors, []);
+      } finally {
+        await page.close();
+        await rm(temp, { recursive: true, force: true });
+      }
+    });
+
+    test('the single-file feature tour covers every effect and navigates by chapter', async t => {
+      const source = await readFile(new URL('examples/tour.html', root), 'utf8');
+      const runtime = (await readFile(new URL('dist/unroll.js', root), 'utf8')).trimEnd();
+      assert.ok(source.includes(`<script id="unroll-runtime">\n${runtime}\n`), 'run npm run build:standalone');
+      const temp = await mkdtemp(join(tmpdir(), 'unroll-tour-'));
+      t.after(() => rm(temp, { recursive: true, force: true }));
+      const file = join(temp, 'tour.html');
+      await copyFile(new URL('examples/tour.html', root), file);
+      const url = pathToFileURL(file).href;
+      await inPage(async page => {
+        const errors = [];
+        const requests = [];
+        page.on('request', request => requests.push(request.url()));
+        page.on('pageerror', error => errors.push(error.message));
+        page.on('console', message => { if (message.type() === 'error') errors.push(message.text()); });
+        await page.goto(url);
+        const ribbon = page.getByRole('link', { name: 'Fork me on GitHub' });
+        assert.match(await ribbon.getAttribute('href'), /^https:\/\/github\.com\/[^/]+\/[^/]+$/);
+        assert.equal(await ribbon.locator('img').evaluate(img => img.complete ? img.naturalWidth : 0), 149);
+        const deck = page.locator('#deck');
+        await deck.evaluate(deck => deck.ready);
+        await page.locator('#play:not([disabled])').waitFor();
+        const structure = await deck.evaluate(deck => ({
+          segments: document.querySelectorAll('#timeline .segment').length,
+          intervals: deck.children.length,
+          chapters: document.querySelectorAll('#chapters button').length,
+          sections: deck.querySelectorAll('unroll-section').length,
+          effects: [...new Set([...deck.querySelectorAll('[data-unroll-transition]')]
+            .flatMap(element => element.dataset.unrollTransition.split(/\s+/)))].sort(),
+        }));
+        assert.equal(structure.segments, structure.intervals);
+        assert.equal(structure.chapters, structure.sections);
+        assert.deepEqual(structure.effects, ['blur', 'fade', 'none', 'scale-in', 'scale-out', 'slide-down',
+          'slide-left', 'slide-right', 'slide-up']);
+        assert.equal(await deck.locator('unroll-transition[type="slide-up"]').count(), 1);
+
+        await page.locator('#chapters').getByRole('button', { name: /区間の指定$/ }).click();
+        assert.equal(await deck.evaluate(deck => deck.current.dataset.title), '区間の指定');
+        assert.equal(await page.locator('#now-title').textContent(), '区間の指定');
+
+        await page.locator('#chapters').getByRole('button', { name: /イベント$/ }).click();
+        const events = await deck.evaluate(async deck => {
+          deck.seek(deck.progress + 0.05);
+          return [document.querySelector('#event-active').textContent, Number(document.querySelector('#event-progress').textContent) > 0];
+        });
+        assert.deepEqual(events, ['true', true]);
+
+        await page.locator('#chapters').getByRole('button', { name: /再生とシーク$/ }).click();
+        await deck.evaluate(deck => deck.seek(deck.progress + 0.04));
+        await page.getByRole('button', { name: '区間の指定へ' }).click();
+        assert.equal(await deck.evaluate(deck => deck.current.dataset.title), '区間の指定');
+
+        await page.locator('#play').click();
+        assert.equal(await deck.evaluate(deck => deck.playing), true);
+        await page.locator('#play').click();
+        assert.equal(await page.locator('#log li').first().locator('b').textContent(), 'pause');
+
+        const end = await deck.evaluate(deck => {
+          deck.seek(1);
+          const stamp = deck.querySelector('.stamp');
+          return [deck.current.dataset.title, getComputedStyle(stamp).visibility, stamp.inert];
+        });
+        assert.deepEqual(end, ['おわりに', 'visible', false]);
+        assert.deepEqual(requests.filter(request => request !== url), []);
+        assert.deepEqual(errors, []);
+      });
+    });
+
+    test('the reading example keeps long text and reduced motion usable on small screens', () => inPage(async page => {
+      const url = new URL('examples/reading.html', root).href;
+      for (const viewport of [{ width: 320, height: 640 }, { width: 667, height: 375 }]) {
+        await page.setViewportSize(viewport);
+        await page.goto(url);
+        const deck = page.locator('unroll-view');
+        await deck.evaluate(deck => deck.ready);
+        await page.evaluate(() => { document.documentElement.style.fontSize = '200%'; });
+        const pane = page.getByRole('region', { name: '観測メモ' });
+        const link = pane.getByRole('link', { name: '作例の解説へ' });
+        const endIsVisible = () => link.evaluate(link => {
+          const box = link.getBoundingClientRect();
+          const container = link.closest('.reading-pane').getBoundingClientRect();
+          return box.top >= container.top && box.bottom <= container.bottom;
+        });
+        await pane.focus();
+        assert.equal(await endIsVisible(), false);
+        await page.keyboard.press('End');
+        await page.waitForFunction(() => {
+          const pane = document.querySelector('.reading-pane');
+          return pane.scrollTop + pane.clientHeight >= pane.scrollHeight - 1;
+        });
+        assert.equal(await endIsVisible(), true);
+        assert.equal(await deck.evaluate(deck => deck.progress), 0);
+
+        await pane.evaluate(pane => pane.scrollTo({ top: 0, behavior: 'instant' }));
+        await pane.hover();
+        await page.mouse.wheel(0, 5000);
+        await page.waitForFunction(() => document.querySelector('.reading-pane').scrollTop > 0);
+        assert.equal(await deck.evaluate(deck => deck.progress), 0);
+        await link.click();
+        assert.equal(new URL(page.url()).hash, '#reading-notes');
+
+        await deck.evaluate(deck => deck.seek(0.75));
+        const rotor = page.locator('.rotor');
+        assert.notEqual(await rotor.evaluate(rotor => getComputedStyle(rotor).transform), 'none');
+        await page.emulateMedia({ reducedMotion: 'reduce' });
+        assert.equal(await rotor.evaluate(rotor => getComputedStyle(rotor).transform), 'none');
+        await page.emulateMedia({ reducedMotion: 'no-preference' });
+      }
+    }));
+
+    test('the reading example retains its content and anchor without JavaScript', async () => {
+      const page = await browser.newPage({ javaScriptEnabled: false });
+      try {
+        await page.goto(new URL('examples/reading.html', root).href);
+        const link = page.getByRole('link', { name: '作例の解説へ' });
+        const second = page.getByRole('heading', { name: '月の位置' });
+        const [endBox, nextBox] = await Promise.all([link.boundingBox(), second.boundingBox()]);
+        assert.ok(endBox.y + endBox.height <= nextBox.y);
+        await link.click();
+        assert.equal(new URL(page.url()).hash, '#reading-notes');
+      } finally {
+        await page.close();
+      }
+    });
+
+    test('the example pages work from file://', () => inPage(async page => {
+      const errors = [];
+      page.on('pageerror', error => errors.push(error.message));
+      for (const sample of ['basic', 'transitions', 'effects', 'playback']) {
+        await page.goto(new URL('examples/' + sample + '.html', root).href);
+        const locator = page.locator('unroll-view');
+        await locator.evaluate(async deck => {
+          await deck.ready;
+          if (deck.progress !== 0 || !deck.current?.visible) throw new Error('Initial section is not visible');
+        });
+        if (sample === 'playback') {
+          const toggle = page.locator('#toggle');
+          await toggle.click();
+          assert.equal(await locator.evaluate(deck => deck.playing), true);
+          await toggle.click();
+          assert.equal(await locator.evaluate(deck => deck.playing), false);
+          await page.locator('#seek').focus();
+          await page.locator('#seek').press('End');
+          assert.equal(await page.locator('#position').textContent(), '100%');
+        } else {
+          if (sample === 'transitions') {
+            await locator.locator('unroll-section').first().locator('a').focus();
+            const focusRetreated = await locator.evaluate(deck => {
+              deck.seek(1.375 / deck.duration);
+              return document.activeElement === deck && deck.current.localName === 'unroll-transition';
+            });
+            assert.equal(focusRetreated, true);
+          }
+          await locator.evaluate(deck => deck.seek(1));
+        }
+        assert.equal(await locator.evaluate(deck => deck.current.progress), 1, sample);
+      }
+      await page.getByRole('link', { name: '外部入力' }).click();
+      assert.equal(page.url(), new URL('examples/external-progress.html', root).href);
+      await page.locator('#external-progress').fill('1');
+      assert.equal(await page.locator('#deck-progress').textContent(), '1.000');
+      const mode = page.getByRole('checkbox', { name: '外部進行を使う' });
+      const deck = page.locator('#deck');
+      await mode.uncheck();
+      assert.equal(await deck.getAttribute('data-progress'), null);
+      assert.equal(await page.locator('#external-progress').isEnabled(), false);
+      assert.equal(await deck.evaluate(view => view.progress), 1);
+      await deck.press('Home');
+      await page.waitForFunction(() => document.querySelector('#deck').progress === 0);
+      await mode.check();
+      assert.equal(await deck.getAttribute('data-progress'), '0');
+      assert.deepEqual(errors, []);
+    }));
+  });
+}

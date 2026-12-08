@@ -1,0 +1,56 @@
+<!doctype html>
+<html lang="ja">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>シークと自動再生 | Unroll</title>
+<link rel="stylesheet" href="examples.css">
+<script defer src="../dist/unroll.js"></script>
+<main>
+  <nav aria-label="Unroll のサンプル">
+    <a href="basic.html">基本</a>
+    <a href="transitions.html">切り替え</a>
+    <a href="effects.html">出現・消失</a>
+    <a href="playback.html" aria-current="page">自動再生</a>
+    <a href="external-progress.html">外部入力</a>
+    <a href="reading.html">長文</a>
+  </nav>
+  <h1>シークと自動再生</h1>
+  <p>スライダーと自動再生はデッキ内のスクロール位置を動かします。ホイールや矢印キーで操作すると、自動再生が一時停止します。</p>
+<div class="controls">
+  <button id="toggle" disabled>再生</button>
+  <label>位置 <input id="seek" type="range" min="0" max="100" value="0" disabled></label>
+  <output id="position" for="seek">0%</output>
+  <label>速度 <select id="rate" disabled><option value="0.5">0.5×</option><option value="1" selected>1×</option><option value="2">2×</option></select></label>
+  <label><input id="loop" type="checkbox" disabled> ループ</label>
+</div>
+<unroll-view id="deck" aria-label="自動再生のデモ">
+  <unroll-section duration="2"><div class="frame"><h2>開始</h2><p>デッキのスクロール位置が進みます。</p></div></unroll-section>
+  <unroll-transition type="slide" duration="0.5"></unroll-transition>
+  <unroll-section class="dark" duration="2"><div class="frame"><h2>終点</h2><p data-unroll-keyframe="1" data-unroll-duration="0">再生が終点に達しました。</p></div></unroll-section>
+</unroll-view>
+<script>
+  document.addEventListener('DOMContentLoaded', async () => {
+    const deck = document.querySelector('#deck');
+    const toggle = document.querySelector('#toggle');
+    const seek = document.querySelector('#seek');
+    const rate = document.querySelector('#rate');
+    const loop = document.querySelector('#loop');
+    const position = document.querySelector('#position');
+
+    function updateControls() {
+      seek.value = Math.round(deck.progress * 100);
+      position.value = seek.value + '%';
+      toggle.textContent = deck.playing ? '一時停止' : '再生';
+    }
+
+    await deck.ready;
+    for (const control of [toggle, seek, rate, loop]) control.disabled = false;
+    toggle.addEventListener('click', () => deck.playing ? deck.pause() : deck.play());
+    seek.addEventListener('input', () => deck.seek(Number(seek.value) / 100));
+    rate.addEventListener('change', () => { deck.playbackRate = Number(rate.value); });
+    loop.addEventListener('change', () => { deck.loop = loop.checked; });
+    for (const type of ['play', 'pause', 'progresschange']) deck.addEventListener(type, updateControls);
+    updateControls();
+  });
+</script>
+</main>

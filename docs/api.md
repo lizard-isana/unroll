@@ -1,0 +1,104 @@
+# Unroll API
+
+配布用の `unroll.js` を通常の script で読み込むか、ブラウザで `src/index.js` を ES Module として読み込むと、`unroll-view`、`unroll-section`、`unroll-transition` が登録されます。対応する公開クラスは `UnrollViewElement`、`UnrollSectionElement`、`UnrollTransitionElement` です。
+
+## マークアップ
+
+| 要素 | 属性 | 値 |
+| --- | --- | --- |
+| `unroll-view` | `data-progress` | 任意。指定中は全体進行率を属性から与える |
+| `unroll-section` | `duration` | 有限の正数。既定値 1 |
+| `unroll-transition` | `duration` | 有限の非負数。既定値 1、0 は瞬時 |
+| `unroll-transition` | `type` | `fade`（既定）、`slide`、`slide-up`、`slide-down`、`slide-left`、`slide-right`、`scale-in`、`scale-out`、`blur` |
+
+トランジションは二つのセクションの間に置きます。隣接するセクションは瞬時に切り替わります。操作可能なルートの既定の高さは `100dvh` で、寸法は外部 CSS で指定できます。既定の背景色は `--unroll-background`（既定 `#fff`）で指定できます。
+
+計測が済むまで、およびマークアップ検証に失敗した場合、セクションは通常の文書の流れに並びます。`ready` が解決した後は、表示中かつ active なセクションの内容にポインター操作が届きます。セクションが領域を超える場合は、作者が高さや本文の内部スクロールを指定します。[長文の作例](../examples/reading.html)
+
+既定では、セクション内の要素の `z-index` と `mix-blend-mode` は、そのセクションを範囲として描画します。負の `z-index` の要素はセクション自身の背景より手前に描かれます。セクションの表示レイヤーに適用する `isolation` は、`--unroll-isolation` で変更できます。値は `isolate`（既定）または `auto` です。
+
+```css
+unroll-section.shared-stacking {
+  --unroll-isolation: auto;
+}
+```
+
+`auto` の場合も、トランジションで使う `opacity`、`z-index`、`transform`、`filter` は CSS の規則に従って重ね合わせコンテキストを作ります。
+
+### セクション間トランジション
+
+| `type` | 表示 |
+| --- | --- |
+| `fade` | 前の画面に重ねて次の画面がフェードインする |
+| `slide` | 二画面が一緒に上へ移動し、次の画面が下から入る |
+| `slide-up` / `slide-down` / `slide-left` / `slide-right` | 次の画面が下／上／右／左から、表示領域の高さまたは幅の 100% を移動しながらフェードインする |
+| `scale-in` / `scale-out` | 次の画面が中央を基準に 80%／120% から等倍へ変化しながらフェードインする |
+| `blur` | 次の画面のぼかしが 8px から 0 へ変化しながらフェードインする |
+
+`fade` と方向付きの `slide-*`、`scale-*`、`blur` では、前の画面がその場に残り、次の画面が手前に重なります。切り替え中は前のセクションの `progress` が `1`、次のセクションは `0` です。瞬時に切り替えるには `duration="0"` を指定するか、`unroll-transition` を省略します。 [切り替えの作例](../examples/transitions.html)
+
+### 要素エフェクト
+
+| 属性 | 値 |
+| --- | --- |
+| `data-unroll-keyframe` | 出現開始と任意の消失開始。各値は 0〜1。省略した要素はエフェクトの管理対象外 |
+| `data-unroll-transition` | `none`、`fade`（既定）、`slide-up`、`slide-down`、`slide-left`、`slide-right`、`scale-in`、`scale-out`、`blur` |
+| `data-unroll-duration` | セクション内の進行量で指定。各値は 0〜1、既定値 0.1 |
+
+値は空白区切りです。消失も指定する場合、効果名・duration の一値指定は出現と消失で共用し、二値指定は個別に適用します。区間を重ねたり進行位置 1 より後まで伸ばしたりすると初期化エラーになります。duration 0 と `none` は瞬時に切り替わります。
+
+## ルートの JavaScript API
+
+| メンバー | 動作 |
+| --- | --- |
+| `ready` | 計測と初期表示の反映が済むと解決する `Promise<void>`。構造、区間や要素エフェクトの属性に検証エラーがある場合は拒否 |
+| `duration` / `position` | 全体の長さ / 現在位置。いずれも表示領域の高さを 1 とする座標 |
+| `progress` | 全体進行状態。先頭は 0、最下端は厳密に 1 |
+| `current` | 現在のセクションまたはトランジション。計測待ちや検証失敗時は `null` |
+| `seek(progress)` | 有限の数値を 0〜1 にクランプして即時シーク。スクロール入力では実位置を同期反映し、属性入力では `data-progress` を更新 |
+| `playing` | 自動再生中なら true |
+| `play()` / `pause()` | 再生・停止。停止中に終端から再生すると先頭に戻る |
+| `playbackRate` | 正の有限数。既定値 1（表示領域一画面分 / 秒） |
+| `loop` | 終端から折り返すか。既定値 false |
+
+例えば長さ 1 のセクション、長さ 0.5 のトランジション、長さ 2 のセクションを並べると、全体の `duration` は 3.5 です。`position` が 1.75 なら、全体の `progress` は 0.5、最後のセクション内の `progress` は 0.125 です。
+
+スクロール入力の `seek()` は、ブラウザで到達可能なスクロール座標に丸められます。章の境界を指定した場合、画面の高さや区間の長さによって前の区間に着地することがあります。章移動で区間を選びたいときは、対象区間の内側の位置を使います。属性入力はスクロール座標の丸めを経由しません。
+
+`ready` は接続前から取得でき、同じ待機中は同一の Promise を返します。文書の解析中に接続したルートは `DOMContentLoaded` まで待ちます。表示領域の高さが 0 の間は両方の入力方式で、実スクロール範囲が 0 の間はスクロール入力で待機します。利用可能になった後に切断、または計測不能を検出すると新しい Promise を返すため、再接続後は `await deck.ready` と現在のプロパティを読み直します。不正なマークアップを修正した場合は、切断・再接続で再検証します。
+
+待機中や検証失敗時の `seek()` と `play()` は `InvalidStateError` を投げます。利用可能な状態で `seek()` に有限の数値以外を渡すと `TypeError`。 `playbackRate` に数値以外を設定すると `TypeError`、非有限または 0 以下なら `RangeError` です。
+
+### 属性から進行を指定する
+
+`<unroll-view data-progress="0.4">` はタイムライン全体の 40% を表示します。属性指定中はデッキ内の進行用スクロール領域が畳まれ、`deck.setAttribute('data-progress', '0.65')` や `seek(0.65)` で表示を同期更新できます。値は 0〜1 にクランプします。空文字や不正値は直前の有効位置を保ち、初回から不正なら 0 を使います。
+
+再生中に属性を付けると `pause` が発火します。属性指定中は `play()` が `InvalidStateError` を投げます。属性を外すと、最後の進行率に対応する実スクロール位置から操作できます。
+
+[外部入力の作例](../examples/external-progress.html)では、スライダーで属性を設定し、チェックを外すとデッキ内のスクロールに戻ります。
+
+## CSS 変数
+
+| 変数 | 動作 |
+| --- | --- |
+| `--progress` | ルートと各区間が自身の進行率を公開する。セクション内の要素は最も近いセクションの値を継承する |
+| `--unroll-background` | セクションの背景色。既定は `#fff` |
+| `--unroll-isolation` | セクションの表示レイヤーの `isolation`。既定は `isolate` |
+
+## 区間とイベント
+
+セクションとトランジションは `duration`、`progress`、`active` を持ちます。セクションには表示対象を示す `visible` もあります。トランジション中はその区間だけが active となり、前後のセクションが visible になります。ルートと各区間は CSS の `--progress` で自身の進行位置を公開します。
+
+`progresschange` はバブリングせず、Shadow DOM の境界を越えません。全公開値・CSS・表示を更新してから、変化のあった区間を DOM 順に、最後にルートを通知します。通知中の `seek()`、`play()`、`pause()`、`data-progress` の変更による表示更新はその通知の後に呼び出し順で適用します。途中の呼び出しが例外を投げても後続の呼び出しは適用され、最初の例外が元の呼び出し元に投げられます。
+
+| 発火元 | イベント | 内容 |
+| --- | --- | --- |
+| セクション | `progresschange` | `detail = { progress, active, visible }` |
+| トランジション | `progresschange` | `detail = { progress, active }` |
+| ルート | `progresschange` | `detail = { position, progress, duration, current }` |
+| ルート | `play` / `pause` | 再生状態が変わったとき |
+| ルート | `ended` | 非ループ再生が終端で終了したとき。終端の公開状態を反映し、`pause` の後に通知 |
+
+非ループ再生中の `seek(1)` は同期的に終端を表示します。次の再生フレームでも再生中で終端にいれば、そのフレームで終了を通知します。
+
+境界の定義と受入条件は [MVP 仕様書](../ai/unroll-spec-v0.2.md) を参照してください。

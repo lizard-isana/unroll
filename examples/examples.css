@@ -1,0 +1,44 @@
+:root {
+  color: #182c35;
+  background: #f2f4ef;
+  font: 17px/1.55 "Atkinson Hyperlegible Next", system-ui, sans-serif;
+}
+body { margin: 0; }
+main { max-width: 62rem; margin: auto; padding: 1rem clamp(1rem, 4vw, 3rem); }
+nav, .controls { display: flex; flex-wrap: wrap; gap: 0.5rem 1rem; align-items: center; }
+a { color: #165a5c; text-underline-offset: 0.2em; }
+nav a[aria-current] { font-weight: bold; }
+h1 { font-size: clamp(1.8rem, 5vw, 2.65rem); line-height: 1.12; margin-bottom: 0.5rem; }
+h2 { font-size: clamp(1.7rem, 6vw, 3rem); line-height: 1.12; margin: 0 0 0.45em; }
+unroll-view {
+  height: clamp(16rem, 63dvh, 33rem);
+  border: 1px solid #9caeaa;
+  border-radius: 0.65rem;
+  --unroll-background: #dceae4;
+}
+unroll-view:focus-visible { outline: 3px solid #165a5c; outline-offset: 3px; }
+.frame {
+  box-sizing: border-box;
+  position: relative;
+  display: grid;
+  align-content: center;
+  height: 100%;
+  padding: clamp(1.25rem, 6vw, 4rem);
+}
+.frame p { max-width: 40ch; margin: 0.25em 0; }
+.dark { --unroll-background: #254c50; color: #fff; }
+.dark a { color: #cdf3db; }
+.warm { --unroll-background: #f2e4ce; }
+.controls { padding-block: 1rem; }
+.controls button, .controls select { font: inherit; padding: 0.25rem 0.65rem; }
+.controls output { min-width: 4ch; font-variant-numeric: tabular-nums; }
+.rotor {
+  margin-block: 1rem;
+  width: 4rem;
+  aspect-ratio: 1;
+  border-radius: 50%;
+  border: 4px solid #89a6a0;
+  border-top-color: #165a5c;
+  transform: rotate(calc(var(--progress) * 1turn));
+}
+.term { display: inline-block; }

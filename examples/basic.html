@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="ja">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>スクロールで画面を切り替える | Unroll</title>
+<link rel="stylesheet" href="examples.css">
+<script defer src="../dist/unroll.js"></script>
+<main>
+  <nav aria-label="Unroll のサンプル">
+    <a href="basic.html" aria-current="page">基本</a>
+    <a href="transitions.html">切り替え</a>
+    <a href="effects.html">出現・消失</a>
+    <a href="playback.html">自動再生</a>
+    <a href="external-progress.html">外部入力</a>
+    <a href="reading.html">長文</a>
+  </nav>
+  <h1>スクロールで画面を切り替える</h1>
+  <p>枠の中でスクロールしてください。枠にフォーカスを合わせると矢印キーでも操作できます。</p>
+  <unroll-view aria-label="画面切り替えのデモ">
+    <unroll-section>
+      <div class="frame"><h2>最初の画面</h2><p>下にスクロールすると、次の画面が現れます。</p></div>
+    </unroll-section>
+    <unroll-transition type="fade" duration="0.5"></unroll-transition>
+    <unroll-section class="warm">
+      <div class="frame"><h2>次の画面</h2><p>上にスクロールすると、最初の画面に戻ります。</p></div>
+    </unroll-section>
+  </unroll-view>
+</main>

@@ -1,0 +1,40 @@
+<!doctype html>
+<html lang="ja">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>セクションの切り替え | Unroll</title>
+<link rel="stylesheet" href="examples.css">
+<script defer src="../dist/unroll.js"></script>
+<main>
+  <nav aria-label="Unroll のサンプル">
+    <a href="basic.html">基本</a>
+    <a href="transitions.html" aria-current="page">切り替え</a>
+    <a href="effects.html">出現・消失</a>
+    <a href="playback.html">自動再生</a>
+    <a href="external-progress.html">外部入力</a>
+    <a href="reading.html">長文</a>
+  </nav>
+  <h1>セクションの切り替え</h1>
+  <p>スクロールすると、フェード、二画面が動く縦スライド、横からのフェードイン、ぼかしの順に切り替わります。リンクにフォーカスしてから切り替えに入ると、フォーカスはデッキに戻ります。</p>
+<unroll-view aria-label="セクション間トランジションのデモ">
+  <unroll-section>
+    <div class="frame"><h2>観測を始める</h2><p><a href="basic.html">基本サンプルを開く</a></p></div>
+  </unroll-section>
+  <unroll-transition type="fade" duration="0.75"></unroll-transition>
+  <unroll-section class="dark">
+    <div class="frame"><h2>明るさが変わる</h2><p><a href="effects.html">要素エフェクトのサンプルを開く</a></p></div>
+  </unroll-section>
+  <unroll-transition type="slide" duration="0.75"></unroll-transition>
+  <unroll-section class="warm">
+    <div class="frame"><h2>次の視点へ</h2><p><code>slide</code> で、前後の画面が一緒に上へ移動しました。</p></div>
+  </unroll-section>
+  <unroll-transition type="slide-left" duration="0.75"></unroll-transition>
+  <unroll-section>
+    <div class="frame"><h2>横から重なる</h2><p><code>slide-left</code> で、右から現れる画面が手前に重なりました。</p></div>
+  </unroll-section>
+  <unroll-transition type="blur" duration="0.75"></unroll-transition>
+  <unroll-section class="dark">
+    <div class="frame"><h2>輪郭がはっきりする</h2><p><code>blur</code> で、次の画面がぼかしから現れます。上にスクロールすると、同じ経路で前の画面へ戻ります。</p></div>
+  </unroll-section>
+</unroll-view>
+</main>

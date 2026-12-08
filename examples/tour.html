@@ -1,0 +1,1796 @@
+<!doctype html>
+<!-- Self-contained Unroll front page. The script with id="unroll-runtime" is dist/unroll.js; refresh it with npm run build:standalone. -->
+<html lang="ja">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#f3f0e8">
+  <title>Unroll — スクロールを、タイムラインに。</title>
+  <link rel="icon" href="data:,">
+  <style>
+@property --pct {
+  syntax: '<integer>';
+  inherits: false;
+  initial-value: 0;
+}
+
+:root {
+  color-scheme: light;
+  --paper: #f3f0e8;
+  --paper-2: #e7e2d6;
+  --ink: #15171a;
+  --ink-2: #23262c;
+  --line: #c9c3b5;
+  --muted: #5b5f66;
+  --accent: #e8492c;
+  --blue: #3352d6;
+  --sans: ui-sans-serif, system-ui, -apple-system, "Hiragino Sans", "Noto Sans JP", sans-serif;
+  --mono: ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace;
+  --hud: 3.5rem;
+  --deck-progress: 0;
+  color: var(--ink);
+  background: var(--ink);
+  font: 17px/1.6 var(--sans);
+}
+* { box-sizing: border-box; }
+body { margin: 0; }
+button, select { font: inherit; color: inherit; }
+code { font-family: var(--mono); font-size: .9em; }
+:focus-visible { outline: 3px solid var(--accent); outline-offset: 3px; }
+
+.github-ribbon {
+  position: fixed;
+  z-index: 3;
+  inset: 0 0 auto auto;
+  width: clamp(6.5rem, 22vw, 149px);
+  clip-path: polygon(0 0, 37% 0, 100% 63%, 100% 100%);
+}
+.github-ribbon img { display: block; width: 100%; height: auto; }
+.github-ribbon:focus-visible img { filter: brightness(1.3); }
+
+#deck { height: 100dvh; }
+#deck:focus-visible { outline-offset: -4px; }
+
+.paper { --unroll-background: var(--paper); color: var(--ink); }
+.ink { --unroll-background: var(--ink); color: var(--paper); }
+.finale { --unroll-background: var(--accent); color: var(--ink); }
+.ink .muted, .ink figcaption { color: #a9adb4; }
+
+.slide {
+  position: relative;
+  height: 100%;
+  display: grid;
+  align-content: center;
+  gap: clamp(1rem, 3vh, 2rem);
+  padding: clamp(1.25rem, 5vh, 4rem) clamp(1.25rem, 6vw, 6rem) calc(var(--hud) + clamp(1rem, 4vh, 3rem));
+}
+.split {
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  align-items: center;
+  column-gap: clamp(1.5rem, 5vw, 5rem);
+}
+.split > .wide { grid-column: 1 / -1; }
+.copy p { margin: 0 0 .8em; max-width: 36em; }
+.copy.compact { max-width: 56rem; }
+.copy.compact p { max-width: 52em; }
+h2 {
+  font-size: clamp(1.6rem, 3.6vw, 3.1rem);
+  line-height: 1.12;
+  letter-spacing: -.01em;
+  margin: 0 0 .5em;
+}
+h2 code { font-size: .82em; }
+.label {
+  display: flex;
+  align-items: center;
+  gap: .75rem;
+  margin: 0 0 .9rem;
+  font: 600 .78rem/1 var(--mono);
+  letter-spacing: .12em;
+  text-transform: uppercase;
+  color: var(--accent);
+}
+.label::before { content: ''; width: 1.5rem; height: 2px; background: currentColor; }
+.code {
+  margin: 0;
+  padding: 1rem 1.25rem;
+  overflow: hidden;
+  border-radius: .5rem;
+  background: var(--ink-2);
+  color: #e9e6dd;
+  font: clamp(.7rem, 1.25vw, .92rem)/1.65 var(--mono);
+  border-left: 3px solid var(--accent);
+}
+.paper .code { background: var(--ink); }
+
+/* Title */
+.title-slide { align-content: center; }
+.eyebrow { margin: 0; font: 600 .8rem/1 var(--mono); letter-spacing: .2em; text-transform: uppercase; color: var(--accent); }
+.wordmark {
+  margin: 0;
+  font-size: clamp(4.5rem, 17vw, 14rem);
+  font-weight: 800;
+  line-height: .9;
+  letter-spacing: calc(-.045em + var(--progress) * .3em);
+}
+.unroll-line {
+  height: 3px;
+  background: var(--ink);
+  transform-origin: left;
+  transform: scaleX(calc(.06 + var(--progress) * .94));
+}
+.unroll-line::after {
+  content: '';
+  display: block;
+  width: .75rem;
+  height: .75rem;
+  margin-top: calc(-.375rem + 1.5px);
+  border-radius: 50%;
+  background: var(--accent);
+}
+.roll {
+  position: absolute;
+  top: 0;
+  right: clamp(2rem, 9vw, 9rem);
+  width: clamp(7rem, 15vw, 13rem);
+  height: calc(100% - var(--hud));
+  pointer-events: none;
+}
+.roll-end {
+  position: absolute;
+  top: calc(var(--progress) * 62%);
+  left: 0;
+  width: 100%;
+  aspect-ratio: 1;
+  border-radius: 50%;
+  background: repeating-radial-gradient(circle, var(--paper) 0 .35rem, var(--line) .35rem .45rem), var(--paper);
+  box-shadow: inset 0 0 0 3px var(--ink), 0 1.25rem 2rem -1rem #15171a55;
+  scale: calc(1 - var(--progress) * .45);
+  rotate: calc(var(--progress) * 2turn);
+}
+.roll-end::after { content: ''; position: absolute; inset: 44%; border-radius: 50%; background: var(--accent); }
+.sheet {
+  position: absolute;
+  top: 0;
+  left: 12%;
+  width: 76%;
+  height: calc(var(--progress) * 62% + 50%);
+  background:
+    linear-gradient(90deg, var(--line) 1px, transparent 1px calc(100% - 1px), var(--line) calc(100% - 1px)),
+    repeating-linear-gradient(180deg, transparent 0 1.6rem, var(--line) 1.6rem calc(1.6rem + 1px)),
+    #fbf9f4;
+}
+.lead { margin: 0; max-width: 36em; font-size: clamp(1rem, 1.6vw, 1.2rem); }
+.lead .box { border: 2px solid #000; border-radius: 5px; padding: 3px;}
+.hint { margin: 0; font: .85rem var(--mono); color: var(--muted); }
+.hint span { color: var(--accent); }
+
+/* Timeline */
+.timeline-figure { margin: 0; }
+.timeline-figure figcaption { margin-top: .75rem; font-size: .85rem; }
+.timeline {
+  position: relative;
+  display: flex;
+  height: 3.25rem;
+  border-radius: .4rem;
+  overflow: hidden;
+  background: var(--ink-2);
+}
+.segment {
+  display: grid;
+  place-items: center;
+  min-width: 0;
+  overflow: hidden;
+  border-right: 1px solid var(--ink);
+  font: .72rem/1 var(--mono);
+  color: #c9ccd1;
+  background: #33373f;
+  transition: background-color .2s;
+}
+.segment.transition {
+  color: #9aa0a8;
+  background: repeating-linear-gradient(-45deg, #2a2d33 0 6px, #3a3e46 6px 8px);
+}
+.segment[data-current] { background: var(--accent); color: var(--ink); font-weight: 700; }
+.segment.transition[aria-current] { background: repeating-linear-gradient(-45deg, var(--accent) 0 6px, #ff8a6f 6px 8px); }
+.playhead {
+  position: absolute;
+  z-index: 1;
+  top: 0;
+  bottom: 0;
+  left: calc(var(--deck-progress) * 100%);
+  width: 2px;
+  margin-left: -1px;
+  background: var(--paper);
+  box-shadow: 0 0 0 1px var(--ink);
+}
+
+/* CSS specimens */
+.specimens { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: clamp(.75rem, 2vw, 1.25rem); }
+.specimen {
+  margin: 0;
+  display: grid;
+  place-items: center;
+  gap: .75rem;
+  aspect-ratio: 1.2;
+  padding: 1rem;
+  border: 1px solid var(--line);
+  border-radius: .6rem;
+  background: #fbf9f4;
+}
+.specimen { grid-template-rows: 1fr auto; }
+.specimen figcaption { font: .78rem var(--mono); color: var(--muted); }
+.dial {
+  position: relative;
+  width: clamp(3.5rem, 9vw, 6rem);
+  aspect-ratio: 1;
+  border: 3px solid var(--ink);
+  border-radius: 50%;
+  transform: rotate(calc(var(--progress) * 1turn));
+}
+.dial i { position: absolute; left: calc(50% - 2px); top: 8%; width: 4px; height: 42%; border-radius: 2px; background: var(--accent); }
+.meter { width: 80%; height: .9rem; border-radius: 1rem; background: var(--paper-2); overflow: hidden; }
+.meter i { display: block; height: 100%; background: var(--blue); transform-origin: left; transform: scaleX(var(--progress)); }
+.hue {
+  width: clamp(3.5rem, 9vw, 6rem);
+  aspect-ratio: 1;
+  border-radius: .5rem;
+  background: hsl(calc(10 + var(--progress) * 220) 78% 55%);
+}
+.percent { --pct: calc(var(--progress) * 100); counter-reset: pct var(--pct); font: 700 clamp(2rem, 5vw, 3.5rem)/1 var(--mono); font-variant-numeric: tabular-nums; }
+.percent::after { content: counter(pct) '%'; }
+
+/* Effects */
+.effects {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: clamp(.5rem, 1.5vw, 1rem);
+}
+.effects li {
+  display: grid;
+  gap: .2rem;
+  padding: clamp(.7rem, 2vh, 1.25rem) 1rem;
+  border: 1px solid #3a3e46;
+  border-radius: .5rem;
+  background: var(--ink-2);
+}
+.effects b { font: 700 clamp(.85rem, 1.6vw, 1.1rem) var(--mono); color: var(--paper); }
+.effects span { font-size: .8rem; color: #a9adb4; }
+.effects li:nth-child(3n + 1) b { color: #ff8a6f; }
+.effects li.sample { border-color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent); }
+
+/* Keyframe anatomy */
+.anatomy { display: grid; gap: clamp(.6rem, 2vh, 1.1rem); max-width: 60rem; }
+.ruler { position: relative; height: 1.4rem; margin-right: 4rem; font: .72rem/1 var(--mono); color: var(--muted); }
+.ruler span { position: absolute; bottom: 0; translate: -50%; }
+.ruler span:nth-child(1) { left: 0; translate: 0; }
+.ruler span:nth-child(2) { left: 25%; }
+.ruler span:nth-child(3) { left: 50%; }
+.ruler span:nth-child(4) { left: 75%; }
+.ruler span:nth-child(5) { left: 100%; translate: -100%; }
+.ruler .percent.small { position: absolute; left: calc(100% + 1rem); bottom: -.1rem; font-size: .95rem; color: var(--accent); }
+.row { display: grid; grid-template-columns: minmax(0, 1fr) 3rem; align-items: center; column-gap: 1rem; row-gap: .35rem; }
+.row code { grid-column: 1 / -1; font-size: clamp(.68rem, 1.2vw, .82rem); color: var(--muted); }
+.track { position: relative; height: .7rem; border-radius: 1rem; background: var(--paper-2); }
+.track i { position: absolute; top: 0; bottom: 0; }
+.track .in { left: calc(var(--a) * 100%); width: calc((var(--b) - var(--a)) * 100%); background: linear-gradient(90deg, transparent, var(--accent)); }
+.track .hold { left: calc(var(--b) * 100%); width: calc((var(--c) - var(--b)) * 100%); background: var(--accent); }
+.track .out { left: calc(var(--c) * 100%); width: calc((var(--d) - var(--c)) * 100%); background: linear-gradient(90deg, var(--accent), transparent); }
+.track::after, .ruler::after {
+  content: '';
+  position: absolute;
+  top: -.35rem;
+  bottom: -.35rem;
+  left: calc(var(--progress) * 100%);
+  width: 2px;
+  margin-left: -1px;
+  background: var(--ink);
+}
+.ruler::after { top: auto; height: .45rem; bottom: -.6rem; }
+.chip {
+  display: grid;
+  place-items: center;
+  width: 3rem;
+  aspect-ratio: 1;
+  border-radius: .5rem;
+  background: var(--ink);
+  color: var(--paper);
+  font: 700 1.2rem var(--mono);
+}
+
+/* Events */
+.harmonograph { width: 100%; max-height: calc(100dvh - var(--hud) - 6rem); aspect-ratio: 1; }
+.readout { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .5rem 1.5rem; margin: 1.25rem 0 0; font-family: var(--mono); }
+.readout div { border-top: 1px solid #3a3e46; padding-top: .35rem; }
+.readout dt { font-size: .72rem; color: #a9adb4; }
+.readout dd { margin: 0; font-size: 1.15rem; font-variant-numeric: tabular-nums; color: var(--paper); }
+
+/* Filmstrip */
+.film {
+  display: flex;
+  align-items: center;
+  padding-inline: 0;
+  container-type: inline-size;
+  overflow: hidden;
+}
+.strip {
+  --gutter: clamp(1.25rem, 6vw, 6rem);
+  list-style: none;
+  margin: 0;
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: min(78vw, 25rem);
+  gap: clamp(1rem, 3vw, 2.5rem);
+  flex: none;
+  width: max-content;
+  padding: 0 var(--gutter);
+  transform: translateX(calc(var(--progress) * (100cqw - 100%)));
+}
+.card {
+  --local: clamp(0, var(--progress) * 4 - var(--i) + 1, 1);
+  display: grid;
+  grid-template-rows: 1fr auto auto;
+  height: min(calc(100dvh - var(--hud) - 7rem), 30rem);
+  padding: clamp(1rem, 3vw, 1.75rem);
+  border: 1px solid var(--line);
+  border-radius: .75rem;
+  background: #fbf9f4;
+}
+.card.intro { grid-template-rows: auto auto 1fr auto; border: 0; background: none; padding-left: 0; }
+.card h3 { margin: 1rem 0 .35rem; font-size: 1.15rem; }
+.card p { margin: 0; font-size: .92rem; color: var(--muted); }
+.card.intro p { font-size: 1rem; color: var(--ink); }
+.arrow { font-size: 2rem; color: var(--accent) !important; translate: calc(var(--progress) * 1rem); }
+.stage { display: grid; place-items: center; min-height: 0; perspective: 600px; border-radius: .5rem; background: var(--paper-2); overflow: hidden; }
+.draw { width: 85%; height: auto; overflow: visible; }
+.draw path { fill: none; stroke: var(--ink); stroke-width: 3; stroke-linecap: round; stroke-dasharray: 1; stroke-dashoffset: calc(1 - var(--local)); }
+.draw circle { fill: var(--accent); }
+.stack { position: relative; width: clamp(7rem, 16vw, 10rem); aspect-ratio: 1.45; translate: 0 calc(var(--local) * -1.5rem); }
+.stack i {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  align-items: end;
+  padding: .45rem .6rem;
+  border: 2px solid var(--ink);
+  border-radius: .45rem;
+  font: 600 .7rem var(--mono);
+  font-style: normal;
+  white-space: nowrap;
+  transform: perspective(800px) rotateX(58deg) rotateZ(-38deg) translateZ(calc(var(--n) * var(--local) * 3.25rem));
+}
+.stack i:nth-child(1) { background: var(--ink); color: var(--paper); }
+.stack i:nth-child(2) { background: var(--blue); color: var(--paper); opacity: .92; }
+.stack i:nth-child(3) { background: var(--accent); color: var(--ink); opacity: .92; }
+.reveal { position: relative; font: 800 clamp(2.5rem, 7vw, 4.25rem)/1 var(--sans); letter-spacing: -.02em; }
+.reveal span { color: transparent; -webkit-text-stroke: 1.5px var(--ink); }
+.reveal .fill { position: absolute; inset: 0; color: var(--accent); -webkit-text-stroke: 0; clip-path: inset(0 calc((1 - var(--local)) * 100%) 0 0); }
+@keyframes morph {
+  0% { border-radius: 0; rotate: 0deg; scale: .55; background: var(--blue); }
+  45% { border-radius: 50% 8% 50% 8%; scale: .9; background: var(--ink); }
+  100% { border-radius: 50%; rotate: 225deg; scale: 1; background: var(--accent); }
+}
+.morph {
+  width: clamp(4.5rem, 12vw, 7rem);
+  aspect-ratio: 1;
+  animation: morph 1s linear both paused;
+  animation-delay: calc(var(--local) * -.999s);
+}
+
+/* Playback */
+.console {
+  display: grid;
+  gap: .75rem;
+  padding: 1.25rem;
+  border: 1px solid #3a3e46;
+  border-radius: .6rem;
+  background: var(--ink-2);
+}
+.console-buttons { display: flex; flex-wrap: wrap; gap: .6rem; }
+.console button {
+  padding: .5rem 1rem;
+  border: 1px solid var(--paper);
+  border-radius: 2rem;
+  background: none;
+  cursor: pointer;
+}
+.console button:first-child { background: var(--paper); color: var(--ink); }
+.console button:hover { border-color: var(--accent); }
+.console-title { margin: .5rem 0 0; font: .72rem var(--mono); letter-spacing: .12em; color: #a9adb4; }
+.log { margin: 0; padding: 0; list-style: none; display: grid; gap: .3rem; min-height: 9.5rem; font: .85rem/1.4 var(--mono); }
+.log li { display: flex; gap: 1rem; }
+.log li b { min-width: 4.5rem; color: #ff8a6f; font-weight: 600; }
+.log li span { color: #a9adb4; }
+.log .empty { color: #7b8088; }
+
+/* Finale */
+.finale-slide { align-content: center; }
+.wordmark.small { font-size: clamp(3.5rem, 11vw, 9rem); letter-spacing: -.045em; }
+.notes { margin: 0; padding: 0; list-style: none; display: grid; gap: .55rem; max-width: 42rem; font-size: clamp(.95rem, 1.5vw, 1.1rem); }
+.notes li { padding-left: 1.5rem; position: relative; }
+.notes li::before { content: '—'; position: absolute; left: 0; }
+.stamp {
+  justify-self: start;
+  margin: 0;
+  padding: .45rem .9rem;
+  border: 2px solid var(--ink);
+  border-radius: .35rem;
+  font: 700 .85rem var(--mono);
+  rotate: -2deg;
+}
+
+/* HUD */
+.hud-progress { position: fixed; z-index: 2; top: 0; left: 0; right: 0; height: 3px; pointer-events: none; }
+.hud-progress i { display: block; height: 100%; background: var(--accent); transform-origin: left; transform: scaleX(var(--deck-progress)); }
+.hud-bar {
+  position: fixed;
+  z-index: 2;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: var(--hud);
+  display: flex;
+  align-items: center;
+  gap: 1rem;
+  padding: 0 clamp(.75rem, 3vw, 2rem);
+  background: #15171aeb;
+  color: var(--paper);
+  backdrop-filter: blur(8px);
+  font-size: .85rem;
+}
+.now { flex: 1 1 0; min-width: 0; margin: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.now b { font-family: var(--mono); color: var(--accent); }
+.now small { margin-left: .5rem; font: .75rem var(--mono); color: #a9adb4; }
+.chapters { display: flex; gap: .35rem; }
+.chapters button {
+  width: 1.6rem;
+  height: 1.6rem;
+  padding: 0;
+  border: 0;
+  background: none;
+  cursor: pointer;
+  display: grid;
+  place-items: center;
+}
+.chapters button::before { content: ''; width: .5rem; height: .5rem; border-radius: 50%; background: #5b5f66; transition: background-color .2s, scale .2s; }
+.chapters button:hover::before { background: var(--paper); }
+.chapters button[aria-current]::before { background: var(--accent); scale: 1.4; }
+.chapter-select {
+  display: none;
+  width: 100%;
+  min-width: 0;
+  min-height: 2.2rem;
+  appearance: none;
+  padding: .15rem 1.4rem .15rem .55rem;
+  border: 1px solid #4a4e56;
+  border-radius: .35rem;
+  background: linear-gradient(45deg, transparent 50%, var(--paper) 50%) right .85rem center / .35rem .35rem no-repeat,
+    linear-gradient(135deg, var(--paper) 50%, transparent 50%) right .55rem center / .35rem .35rem no-repeat,
+    var(--ink);
+  font-size: .875rem;
+  text-overflow: ellipsis;
+}
+.player { flex: 1 1 0; display: flex; justify-content: flex-end; align-items: center; gap: .5rem; }
+.player button, .player select {
+  height: 2.2rem;
+  border: 1px solid #4a4e56;
+  border-radius: 1.1rem;
+  background: none;
+  cursor: pointer;
+  text-align: center;
+}
+.player select { padding: 0 .6rem; background: var(--ink); }
+.player select {
+    -webkit-appearance: none;
+    appearance: none;
+}
+
+
+.play { width: 2.2rem; display: grid; place-items: center; }
+.play i { width: 0; height: 0; margin-left: 3px; border-left: 10px solid var(--paper); border-block: 6px solid transparent; }
+.play[aria-pressed="true"] i { width: 10px; height: 12px; margin: 0; border: 0; border-inline: 3px solid var(--paper); }
+.loop { width: 2.2rem; font-size: 1rem; }
+.loop[aria-pressed="true"] { background: var(--paper); color: var(--ink); }
+button:disabled, select:disabled { cursor: wait; opacity: .5; }
+
+@media (max-width: 760px) {
+  .split { grid-template-columns: minmax(0, 1fr); align-content: center; }
+  .copy p { margin-bottom: .5em; }
+  .specimens { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+  .specimen { aspect-ratio: auto; padding: .75rem .25rem; }
+  .specimen .dial, .specimen .hue { width: 3rem; }
+  .percent { font-size: 1.35rem; }
+  .effects span { display: none; }
+  .effects li { padding: .6rem .5rem; }
+  .effects b { font-size: .75rem; }
+  .harmonograph { max-height: 30dvh; }
+  .readout { margin-top: .5rem; }
+  .readout dd { font-size: 1rem; }
+  .chapters, .now, .roll { display: none; }
+  .hud-bar { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: .5rem; }
+  .chapter-select { display: block; }
+  .segment { color: transparent !important; }
+  .log { min-height: 6rem; }
+}
+@media (max-height: 700px), (max-width: 760px) {
+  .slide {
+    height: calc(100% - var(--hud));
+    align-content: start;
+    gap: 1rem;
+    padding-block: 1rem 1.5rem;
+    overflow-y: auto;
+  }
+  .slide:focus-visible { outline-offset: -4px; }
+  .slide.split { align-items: start; }
+  .code { white-space: pre-wrap; overflow-wrap: anywhere; }
+  .film { align-items: flex-start; overflow-x: hidden; }
+  .card { min-height: 12rem; }
+}
+@media (prefers-reduced-motion: reduce) {
+  #deck [data-unroll-transition], .dial, .strip { transform: none !important; }
+  #deck [data-unroll-transition] { filter: none !important; }
+  .roll, .arrow { display: none; }
+  .film { display: block; height: calc(100% - var(--hud)); overflow: auto; }
+  .strip { grid-auto-flow: row; grid-auto-columns: auto; width: auto; }
+  .card { height: auto; min-height: 12rem; grid-template-rows: minmax(5rem, 1fr) auto auto; }
+  .stack { translate: none; }
+  .stack i { transform: perspective(800px) rotateX(58deg) rotateZ(-38deg) translateZ(calc(var(--n) * 1.8rem)); }
+  .morph { animation: none; border-radius: 50%; background: var(--accent); }
+  .chapters button::before { transition: none; }
+}
+  </style>
+  <noscript><style>
+    #deck { height: auto; }
+    unroll-section { display: block; background: var(--unroll-background); }
+    .slide { height: auto; padding-block: 2rem; }
+    .film { display: block; }
+    .strip { grid-auto-flow: row; grid-auto-columns: auto; width: auto; }
+    .hud { display: none; }
+  </style></noscript>
+</head>
+<body>
+  <unroll-view id="deck" aria-label="Unroll の機能ツアー。スクロールまたは矢印キーで進む">
+
+    <unroll-section class="paper" data-title="はじめに">
+      <div class="slide title-slide">
+        <div class="roll" aria-hidden="true"><div class="sheet"></div><div class="roll-end"></div></div>
+        <p class="eyebrow">Unroll — Feature Tour</p>
+        <h1 class="wordmark" lang="en">Unroll</h1>
+        <div class="unroll-line" aria-hidden="true"></div>
+        <p class="lead">スクロールを、タイムラインに。</p>
+        <p class="lead">Unrollはスクロールでシーケンスを制御するアニメーションライブラリです。</p>
+        <p class="hint" data-unroll-keyframe="0 0.35" data-unroll-duration="0 0.2"><span aria-hidden="true">↓</span> スクロール、矢印キー、Space で進みます</p>
+      </div>
+    </unroll-section>
+
+    <unroll-transition type="fade" duration="0.6"></unroll-transition>
+
+    <unroll-section class="ink" duration="2.5" data-title="タイムライン">
+      <div class="slide split">
+        <div class="copy">
+          <p class="label">02 Timeline</p>
+          <h2>セクションが、<br>タイムラインになる</h2>
+          <p>Unrollは表示領域の「一画面分」を基準としてアニメーションを構築します。「セクション」と「トランジション」の二つのサブコンポーネントを持ち、それらを並べた順に一本の時間軸がつくられます。</p>
+          <p><code>duration</code> は、一画面分のスクロール距離を 1 とした長さです。各セクションは、durationで指定した長さだけ継続します。</p>
+          <p>Unrollではスクロール量だけが状態を決めているので、逆スクロールでそのまま逆再生されます。</p>
+        </div>
+        <pre class="code" data-unroll-keyframe="0.08" data-unroll-transition="slide-up"><code>&lt;unroll-view&gt;
+  &lt;unroll-section duration="2"&gt;…&lt;/unroll-section&gt;
+  &lt;unroll-transition type="fade" duration="0.5"&gt;
+  &lt;/unroll-transition&gt;
+  &lt;unroll-section&gt;…&lt;/unroll-section&gt;
+&lt;/unroll-view&gt;</code></pre>
+        <figure class="timeline-figure wide" data-unroll-keyframe="0.3" data-unroll-transition="fade" data-unroll-duration="0.15">
+          <div class="timeline" id="timeline" aria-hidden="true"><div class="playhead"></div></div>
+          <figcaption>このデッキ全体の区間。帯はセクション、斜線はトランジションです。縦線はルートの <code>progress</code> に合わせて動きます。</figcaption>
+        </figure>
+      </div>
+    </unroll-section>
+
+    <unroll-transition type="fade" duration="0.6"></unroll-transition>
+
+    <unroll-section class="ink" duration="3" data-title="要素エフェクト">
+      <div class="slide split">
+        <div class="copy">
+          <p class="label">03 Effects</p>
+          <h2>属性だけで、<br>エフェクトをかける</h2>
+          <p>セクション内で<code>data-unroll-keyframe</code> を付けた要素は、セクションの進行に合わせて現れ、指定したタイミングで消えます。組み込みのエフェクトは 9 種類です。</p>
+          <p>枠で囲んだ <code>slide-up</code> のタイルは、進行 0.16 で下から現れ、0.76 から同じ動きを逆にたどって消えます。動きの長さは <code>data-unroll-duration</code> で指定でき、既定は 0.1 です。</p>
+          <pre class="code"><code>&lt;li data-unroll-keyframe="0.16 0.76"
+    data-unroll-transition="slide-up"&gt;
+  slide-up
+&lt;/li&gt;</code></pre>
+        </div>
+        <ul class="effects">
+          <li data-unroll-keyframe="0.06 0.72" data-unroll-transition="none"><b>none</b><span>瞬時に切り替え</span></li>
+          <li data-unroll-keyframe="0.11 0.74" data-unroll-transition="fade"><b>fade</b><span>不透明度</span></li>
+          <li class="sample" data-unroll-keyframe="0.16 0.76" data-unroll-transition="slide-up"><b>slide-up</b><span>下から</span></li>
+          <li data-unroll-keyframe="0.21 0.78" data-unroll-transition="slide-down"><b>slide-down</b><span>上から</span></li>
+          <li data-unroll-keyframe="0.26 0.8" data-unroll-transition="slide-left"><b>slide-left</b><span>右から</span></li>
+          <li data-unroll-keyframe="0.31 0.82" data-unroll-transition="slide-right"><b>slide-right</b><span>左から</span></li>
+          <li data-unroll-keyframe="0.36 0.84" data-unroll-transition="scale-in"><b>scale-in</b><span>小さい状態から</span></li>
+          <li data-unroll-keyframe="0.41 0.86" data-unroll-transition="scale-out"><b>scale-out</b><span>大きい状態から</span></li>
+          <li data-unroll-keyframe="0.46 0.88" data-unroll-transition="blur"><b>blur</b><span>ぼかしから</span></li>
+        </ul>
+      </div>
+    </unroll-section>
+
+    <unroll-transition type="slide-up" duration="0.8"></unroll-transition>
+
+    <unroll-section id="keyframes-section" class="paper" duration="3" data-title="区間の指定">
+      <div class="slide">
+        <div class="copy compact">
+          <p class="label">04 Keyframes</p>
+          <h2>要素の出現と消失を制御する</h2>
+          <p>値はセクション内の進行量で指定します。二つ目の値を書くと消失も設定でき、効果名と duration は二値で個別に指定できます。</p>
+        </div>
+        <div class="anatomy">
+          <div class="ruler" aria-hidden="true"><span>0</span><span>0.25</span><span>0.5</span><span>0.75</span><span>1</span><output class="percent small"></output></div>
+          <div class="row" style="--a:.1;--b:.2;--c:1;--d:1">
+            <code>keyframe="0.1"</code>
+            <div class="track" aria-hidden="true"><i class="in"></i><i class="hold"></i><i class="out"></i></div>
+            <span class="chip" data-unroll-keyframe="0.1">A</span>
+          </div>
+          <div class="row" style="--a:.3;--b:.45;--c:.7;--d:.8">
+            <code>keyframe="0.3 0.7" transition="slide-left slide-right" duration="0.15 0.1"</code>
+            <div class="track" aria-hidden="true"><i class="in"></i><i class="hold"></i><i class="out"></i></div>
+            <span class="chip" data-unroll-keyframe="0.3 0.7" data-unroll-transition="slide-left slide-right" data-unroll-duration="0.15 0.1">B</span>
+          </div>
+          <div class="row" style="--a:.5;--b:.6;--c:.85;--d:.95">
+            <code>keyframe="0.5 0.85" transition="scale-in blur"</code>
+            <div class="track" aria-hidden="true"><i class="in"></i><i class="hold"></i><i class="out"></i></div>
+            <span class="chip" data-unroll-keyframe="0.5 0.85" data-unroll-transition="scale-in blur">C</span>
+          </div>
+          <div class="row" style="--a:.2;--b:.2;--c:.6;--d:.6">
+            <code>keyframe="0.2 0.6" transition="none"</code>
+            <div class="track" aria-hidden="true"><i class="in"></i><i class="hold"></i><i class="out"></i></div>
+            <span class="chip" data-unroll-keyframe="0.2 0.6" data-unroll-transition="none">D</span>
+          </div>
+        </div>
+      </div>
+    </unroll-section>
+
+
+    <unroll-section class="paper" duration="2.5" data-title="CSS 変数">
+      <div class="slide split">
+        <div class="copy">
+          <p class="label">05 CSS</p>
+          <h2>進行状態は<br><code>--progress</code> で CSS へ</h2>
+          <p>各セクションは 0〜1 の進行状態を CSS 変数として公開します。<code>calc()</code> と組み合わせると、JavaScript を書かずに回転・伸縮・色・数値を連動できます。</p>
+          <pre class="code" data-unroll-keyframe="0.1" data-unroll-transition="slide-up"><code>.dial {
+  transform: rotate(calc(var(--progress) * 1turn));
+}</code></pre>
+        </div>
+        <div class="specimens">
+          <figure class="specimen"><div class="dial" aria-hidden="true"><i></i></div><figcaption>rotate</figcaption></figure>
+          <figure class="specimen"><div class="meter" aria-hidden="true"><i></i></div><figcaption>scaleX</figcaption></figure>
+          <figure class="specimen"><div class="hue" aria-hidden="true"></div><figcaption>hsl()</figcaption></figure>
+          <figure class="specimen"><div class="percent" aria-hidden="true"></div><figcaption>counter()</figcaption></figure>
+        </div>
+      </div>
+    </unroll-section>
+
+    <unroll-transition type="slide" duration="0.7"></unroll-transition>
+
+    <unroll-section class="ink" duration="3" data-title="イベント" id="events-section">
+      <div class="slide split">
+        <div class="copy">
+          <p class="label">06 Events</p>
+          <h2><code>progresschange</code> で<br>Canvas を描く</h2>
+          <p>セクション・トランジション・ルートは、状態が変わるたびにJavaScriptのイベント <code>progresschange</code> を通知します。進行状態から描き直すので、前進・後退・シークのどれでも同じ絵になります。</p>
+          <pre class="code" data-unroll-keyframe="0.08" data-unroll-transition="slide-up"><code>section.addEventListener('progresschange',
+  ({ detail }) =&gt; draw(detail.progress));</code></pre>
+          <dl class="readout" data-unroll-keyframe="0.2" data-unroll-transition="fade">
+            <div><dt>detail.progress</dt><dd id="event-progress">0.000</dd></div>
+            <div><dt>detail.active</dt><dd id="event-active">false</dd></div>
+            <div><dt>detail.visible</dt><dd id="event-visible">false</dd></div>
+            <div><dt>deck.position</dt><dd id="event-position">0.00</dd></div>
+          </dl>
+        </div>
+        <canvas class="harmonograph" id="harmonograph" role="img" aria-label="セクションの進行に合わせて描かれる曲線"></canvas>
+      </div>
+    </unroll-section>
+
+    <unroll-transition type="fade" duration="0.6"></unroll-transition>
+
+    <unroll-section class="paper filmstrip-section" duration="4" data-title="組み合わせ">
+      <div class="slide film">
+        <ol class="strip">
+          <li class="card intro" style="--i:0">
+            <p class="label">07 Combine</p>
+            <h2>組み合わせて、<br>表現を広げる</h2>
+            <p>この帯は、セクションの <code>--progress</code> で横に移動しています。縦のスクロールのまま、横方向に進む構成もつくれます。各カードの動きも、同じ値から CSS だけで計算しています。</p>
+            <p class="arrow" aria-hidden="true">→</p>
+          </li>
+          <li class="card" style="--i:1">
+            <div class="stage" aria-hidden="true">
+              <svg viewBox="0 0 200 140" class="draw"><path pathLength="1" d="M10 110 C 40 20, 70 20, 90 70 S 140 130, 160 60 S 190 20, 190 20"/><circle cx="10" cy="110" r="4"/></svg>
+            </div>
+            <h3>SVG の線を描く</h3>
+            <p><code>stroke-dashoffset</code> を進行状態に結び付けます。</p>
+          </li>
+          <li class="card" style="--i:2">
+            <div class="stage" aria-hidden="true">
+              <div class="stack"><i style="--n:0">unroll-view</i><i style="--n:1">unroll-section</i><i style="--n:2">content</i></div>
+            </div>
+            <h3>立体的に分解する</h3>
+            <p><code>perspective()</code> と <code>translateZ()</code> で、デッキの層を引き離します。</p>
+          </li>
+          <li class="card" style="--i:3">
+            <div class="stage" aria-hidden="true">
+              <div class="reveal"><span>scroll</span><span class="fill">scroll</span></div>
+            </div>
+            <h3>文字を塗る</h3>
+            <p><code>clip-path</code> で、重ねた文字の見える範囲を広げます。</p>
+          </li>
+          <li class="card" style="--i:4">
+            <div class="stage" aria-hidden="true">
+              <div class="morph"></div>
+            </div>
+            <h3>CSS アニメーションを操る</h3>
+            <p>停止したアニメーションの <code>animation-delay</code> を進行状態で動かし、任意の <code>@keyframes</code> をスクロールで再生します。</p>
+          </li>
+        </ol>
+      </div>
+    </unroll-section>
+
+    <unroll-transition type="slide" duration="0.8"></unroll-transition>
+
+    <unroll-section class="ink" duration="2" data-title="再生とシーク">
+      <div class="slide split">
+        <div class="copy">
+          <p class="label">08 Playback</p>
+          <h2>自動再生も移動も、<br>スクロールで</h2>
+          <p>Unrollでは、自動再生もセクション間の移動も、実際のスクロール位置を動かして実現します。ホイールやキーで操作すると再生は一時停止します。下部のプレイヤーも、この API だけで作っています。</p>
+          <pre class="code" data-unroll-keyframe="0.08" data-unroll-transition="slide-up"><code>await deck.ready;
+deck.seek(0.25);
+deck.playbackRate = 0.5;
+deck.loop = true;
+deck.play();</code></pre>
+        </div>
+        <div class="console" data-unroll-keyframe="0.2" data-unroll-transition="slide-left">
+          <div class="console-buttons">
+            <button type="button" id="replay">最初から再生</button>
+            <button type="button" id="jump">区間の指定へ</button>
+          </div>
+          <p class="console-title">イベントログ</p>
+          <ol class="log" id="log" aria-live="polite"><li class="empty">再生・停止・終了がここに記録されます</li></ol>
+        </div>
+      </div>
+    </unroll-section>
+
+    <unroll-transition type="fade" duration="0.6"></unroll-transition>
+
+    <unroll-section class="finale" duration="1.5" data-title="おわりに">
+      <div class="slide finale-slide">
+        <h2 class="wordmark small" lang="en">Beyond Slides</h2>
+        <p class="lead"><span class="box">Section</span> <span class="box">Transition</span> <span class="box">Duration</span> <span class="box">Progress</span></p>
+        <p class="lead">Unrollが提供するのは、4つの小さな共通の枠組みです。</p>
+        <p class="lead">HTML、CSS、JavaScriptの表現力をそのままに、<br>
+          プレゼンテーションにも、インタラクティブな記事にも、アニメーションにも。<br>
+          何を、どう表現するかは、あなたの自由です。</p>
+        <p class="stamp" data-unroll-keyframe="1" data-unroll-duration="0">progress = 1.00 = 最下端に到達！</p>
+      </div>
+    </unroll-section>
+
+  </unroll-view>
+
+  <!-- Official asset from https://github.blog/news-insights/github-ribbons/ -->
+  <a class="github-ribbon" href="https://github.com/lizard-isana/unroll">
+    <img src="data:image/png;base64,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" width="149" height="149" alt="Fork me on GitHub">
+  </a>
+
+  <div class="hud">
+    <div class="hud-progress" aria-hidden="true"><i></i></div>
+    <div class="hud-bar">
+      <p class="now" id="now" aria-live="off"><b id="now-index">01</b> <span id="now-title">はじめに</span> <small id="now-detail">section 0.00</small></p>
+      <nav class="chapters" id="chapters" aria-label="章へ移動"></nav>
+      <select class="chapter-select" id="chapter-select" aria-label="章へ移動" disabled></select>
+      <div class="player">
+        <button type="button" class="play" id="play" aria-label="再生" disabled><i></i></button>
+        <select id="rate" aria-label="再生速度" disabled>
+          <option value="0.25">0.25×</option>
+          <option value="0.5" selected>0.5×</option>
+          <option value="1">1×</option>
+          <option value="2">2×</option>
+        </select>
+        <button type="button" class="loop" id="loop" aria-pressed="false" aria-label="ループ再生" disabled>⟳</button>
+      </div>
+    </div>
+  </div>
+  <script>
+    if (matchMedia('(prefers-reduced-motion: reduce)').matches) {
+      for (const transition of document.querySelectorAll('unroll-transition[type]:not([type="fade"])')) {
+        transition.setAttribute('type', 'fade');
+      }
+    }
+  </script>
+  <script id="unroll-runtime">
+/*!
+MIT License
+
+Copyright (c) 2026 Isana Kashiwai
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+*/
+(() => {
+  // src/timeline.js
+  var clamp01 = (value) => Math.max(0, Math.min(1, value));
+  var decimal = /^[+-]?(?:[0-9]+(?:\.[0-9]*)?|\.[0-9]+)(?:e[+-]?[0-9]+)?$/i;
+  function parseNumber(text) {
+    return decimal.test(text) ? Number(text) : NaN;
+  }
+  function validDuration(value, kind) {
+    return Number.isFinite(value) && (kind === "section" ? value > 0 : value >= 0);
+  }
+  function parseDuration(attribute, kind) {
+    const duration = attribute === null ? 1 : parseNumber(attribute.trim());
+    if (!validDuration(duration, kind)) {
+      throw new RangeError(`Invalid ${kind} duration: ${JSON.stringify(attribute)}`);
+    }
+    return duration;
+  }
+  function buildTimeline(entries) {
+    if (entries[0]?.kind !== "section" || entries.at(-1)?.kind !== "section") {
+      throw new TypeError("An unroll-view must begin and end with an unroll-section");
+    }
+    let duration = 0;
+    const intervals = entries.map(({ kind, duration: length }, index) => {
+      if (kind !== "section" && kind !== "transition" || !validDuration(length, kind)) {
+        throw new RangeError(`Invalid timeline interval at index ${index}`);
+      }
+      if (kind === "transition" && entries[index - 1].kind !== "section") {
+        throw new TypeError("Each unroll-transition must be between two sections");
+      }
+      const start = duration;
+      duration += length;
+      if (!Number.isFinite(duration) || length > 0 && duration === start) {
+        throw new RangeError(`Timeline interval at index ${index} exceeds numeric precision`);
+      }
+      return { kind, duration: length, start, end: duration };
+    });
+    return { duration, intervals };
+  }
+  function progressFromScroll(scrollTop, maxTop) {
+    return clamp01(scrollTop / maxTop);
+  }
+  function evaluateTimeline(timeline, position) {
+    const { duration, intervals } = timeline;
+    position = Math.max(0, Math.min(duration, position));
+    const current = position === duration ? intervals.length - 1 : intervals.findIndex(({ end }) => position < end);
+    const inTransition = intervals[current].kind === "transition";
+    return {
+      current,
+      intervals: intervals.map((interval, index) => {
+        const active = index === current;
+        const progress = position < interval.start ? 0 : position >= interval.end ? 1 : clamp01((position - interval.start) / interval.duration);
+        if (interval.kind === "transition") return { progress, active };
+        return { progress, active, visible: inTransition ? Math.abs(index - current) === 1 : active };
+      })
+    };
+  }
+
+  // src/section.js
+  var states = /* @__PURE__ */ new WeakMap();
+  var UnrollIntervalElement = class extends HTMLElement {
+    get duration() {
+      return states.get(this)?.duration ?? 0;
+    }
+    get progress() {
+      return states.get(this)?.progress ?? 0;
+    }
+    get active() {
+      return states.get(this)?.active ?? false;
+    }
+  };
+  function setIntervalState(element, duration, state) {
+    const previous = states.get(element);
+    const changed = Object.keys(state).some((key) => {
+      const initial = key === "progress" ? 0 : false;
+      return (previous?.[key] ?? initial) !== state[key];
+    });
+    if (!changed && previous?.duration === duration) return false;
+    states.set(element, { duration, ...state });
+    if (!previous || previous.progress !== state.progress) {
+      element.style.setProperty("--progress", state.progress);
+    }
+    return changed;
+  }
+  var layers = /* @__PURE__ */ new WeakMap();
+  var UnrollSectionElement = class extends UnrollIntervalElement {
+    get visible() {
+      return states.get(this)?.visible ?? false;
+    }
+    constructor() {
+      super();
+      const shadow = this.attachShadow({ mode: "open" });
+      shadow.innerHTML = `
+      <style>
+        :host { display: block; }
+        .layer { display: flow-root; }
+        .layer.staged {
+          position: absolute;
+          inset: 0;
+          isolation: var(--unroll-isolation, isolate);
+          overflow: clip;
+          background: var(--unroll-background, #fff);
+        }
+        .layer.staged:not([inert]) { pointer-events: auto; }
+      </style>
+      <div class="layer"><slot></slot></div>
+    `;
+      layers.set(this, shadow.querySelector(".layer"));
+    }
+  };
+  function showSection(section, {
+    visible,
+    active,
+    opacity = 1,
+    transform = "",
+    filter = "",
+    "transform-origin": transformOrigin = "",
+    above = false
+  }) {
+    const layer = layers.get(section);
+    layer.classList.add("staged");
+    layer.style.visibility = visible ? "" : "hidden";
+    layer.style.opacity = visible ? opacity : 0;
+    layer.style.transform = transform;
+    layer.style.transformOrigin = transformOrigin;
+    layer.style.filter = filter;
+    layer.style.willChange = filter ? "filter" : "";
+    layer.style.zIndex = above ? "1" : "";
+    layer.inert = !active;
+  }
+  function releaseSection(section) {
+    const layer = layers.get(section);
+    layer.classList.remove("staged");
+    layer.removeAttribute("style");
+    layer.inert = false;
+  }
+
+  // src/effect-styles.js
+  function slide(axis, direction) {
+    return (progress, distance = 40, unit = "px") => ({
+      opacity: progress,
+      transform: `translate${axis}(${direction * distance * (1 - progress)}${unit})`
+    });
+  }
+  var effectStyles = /* @__PURE__ */ new Map([
+    ["fade", (progress) => ({ opacity: progress })],
+    ["slide-up", slide("Y", 1)],
+    ["slide-down", slide("Y", -1)],
+    ["slide-left", slide("X", 1)],
+    ["slide-right", slide("X", -1)],
+    ["scale-in", (progress) => ({ opacity: progress, transform: `scale(${1 - 0.2 * (1 - progress)})`, "transform-origin": "center" })],
+    ["scale-out", (progress) => ({ opacity: progress, transform: `scale(${1 + 0.2 * (1 - progress)})`, "transform-origin": "center" })],
+    ["blur", (progress) => ({ opacity: progress, filter: `blur(${8 * (1 - progress)}px)` })]
+  ]);
+
+  // src/transition.js
+  var UnrollTransitionElement = class extends UnrollIntervalElement {
+  };
+  function readTransitionType(element) {
+    const type = element.getAttribute("type") ?? "fade";
+    if (type !== "slide" && !effectStyles.has(type)) {
+      throw new TypeError(`Unknown unroll-transition type: ${JSON.stringify(type)}`);
+    }
+    return type;
+  }
+  function transitionLayers(type, progress) {
+    if (type === "slide") {
+      return [
+        { transform: progress === 0 ? "" : `translateY(${-100 * progress}%)` },
+        { transform: progress === 1 ? "" : `translateY(${100 * (1 - progress)}%)`, above: true }
+      ];
+    }
+    return [{}, { ...effectStyles.get(type)(progress, 100, "%"), above: true }];
+  }
+
+  // src/effects.js
+  var tolerance = 4 * Number.EPSILON;
+  function tokens(text, max, name) {
+    const values = text.trim().split(/\s+/);
+    if (!values[0] || values.length > max) throw new TypeError(`Invalid ${name}: ${JSON.stringify(text)}`);
+    return values;
+  }
+  function unitInterval(value) {
+    const number = parseNumber(value);
+    if (!(number >= 0 && number <= 1)) throw new RangeError(`Invalid effect number: ${JSON.stringify(value)}`);
+    return number;
+  }
+  function parseEffect(keyframe, transition, duration) {
+    if (keyframe === null) return null;
+    const frames = tokens(keyframe, 2, "data-unroll-keyframe").map(unitInterval);
+    const types = tokens(transition ?? "fade", frames.length, "data-unroll-transition");
+    const lengths = tokens(duration ?? "0.1", frames.length, "data-unroll-duration").map(unitInterval);
+    return frames.map((start, index) => {
+      const type = types[index] ?? types[0];
+      if (type !== "none" && !effectStyles.has(type)) throw new TypeError(`Unknown element effect: ${JSON.stringify(type)}`);
+      const length = type === "none" ? 0 : lengths[index] ?? lengths[0];
+      const limit = frames[index + 1] ?? 1;
+      if (start > limit || start === limit && length > 0 || start + length - limit > tolerance) {
+        throw new RangeError("Element effect intervals cannot overlap or extend past 1");
+      }
+      return { start, end: Math.min(start + length, limit), length, type };
+    });
+  }
+  function ramp(progress, { start, end, length }) {
+    if (progress < start) return 0;
+    if (length === 0) return 1;
+    if (progress === start) return 0;
+    if (progress >= end) return 1;
+    const fraction = (progress - start) / length;
+    return fraction >= 1 - tolerance ? 1 : clamp01(fraction);
+  }
+  function evaluateEffect([enter, exit], progress) {
+    if (exit && progress >= exit.start) {
+      return { type: exit.type, progress: 1 - ramp(progress, exit) };
+    }
+    return { type: enter.type, progress: ramp(progress, enter) };
+  }
+  function collectEffects(section) {
+    return Array.from(section.querySelectorAll("[data-unroll-keyframe]")).filter((element) => element instanceof HTMLElement).map((element) => {
+      const definition = parseEffect(
+        element.getAttribute("data-unroll-keyframe"),
+        element.getAttribute("data-unroll-transition"),
+        element.getAttribute("data-unroll-duration")
+      );
+      return { element, definition, ownedStyles: /* @__PURE__ */ new Map(), ownsInert: false };
+    });
+  }
+  function restoreStyle(element, name, { value, priority }) {
+    if (value) element.style.setProperty(name, value, priority);
+    else element.style.removeProperty(name);
+  }
+  function applyEffectStyles(effect, styles, hidden) {
+    const { element, ownedStyles } = effect;
+    for (const [name, original] of ownedStyles) {
+      if (!Object.hasOwn(styles, name)) {
+        restoreStyle(element, name, original);
+        ownedStyles.delete(name);
+      }
+    }
+    for (const [name, value] of Object.entries(styles)) {
+      if (!ownedStyles.has(name)) {
+        ownedStyles.set(name, {
+          value: element.style.getPropertyValue(name),
+          priority: element.style.getPropertyPriority(name)
+        });
+      }
+      element.style.setProperty(name, value);
+    }
+    if (hidden && !element.inert) {
+      element.inert = true;
+      effect.ownsInert = true;
+    } else if (!hidden && effect.ownsInert) {
+      element.inert = false;
+      effect.ownsInert = false;
+    }
+  }
+  function showEffect(effect, sectionProgress) {
+    if (effect.lastProgress === sectionProgress) return effect.hidden;
+    const { type, progress } = evaluateEffect(effect.definition, sectionProgress);
+    const hidden = progress === 0;
+    const styles = progress === 1 || type === "none" ? {} : effectStyles.get(type)(progress);
+    if (hidden) Object.assign(styles, { visibility: "hidden", opacity: 0 });
+    applyEffectStyles(effect, styles, hidden);
+    effect.lastProgress = sectionProgress;
+    effect.hidden = hidden;
+    return hidden;
+  }
+  function releaseEffect(effect) {
+    applyEffectStyles(effect, {}, false);
+    effect.lastProgress = void 0;
+  }
+
+  // src/presentation.js
+  var scrollKeys = /* @__PURE__ */ new Set(["ArrowUp", "ArrowDown", "PageUp", "PageDown", "Home", "End", " "]);
+  var emptyPosition = { position: 0, progress: 0, duration: 0, current: null };
+  var progressAttribute = "data-progress";
+  function pendingReady() {
+    const deferred = { status: "pending" };
+    deferred.promise = new Promise((resolve, reject) => Object.assign(deferred, { resolve, reject }));
+    deferred.promise.catch(() => {
+    });
+    return deferred;
+  }
+  function readEntries(view) {
+    if (view.parentElement?.closest("unroll-view") || view.querySelector("unroll-view")) {
+      throw new TypeError("An unroll-view cannot be nested in another unroll-view");
+    }
+    if (Array.from(view.childNodes).some((node) => node.nodeType === Node.TEXT_NODE && node.textContent.trim())) {
+      throw new TypeError("Place text content inside an unroll-section");
+    }
+    return Array.from(view.children, (element) => {
+      if (element instanceof UnrollSectionElement) {
+        return {
+          element,
+          kind: "section",
+          duration: parseDuration(element.getAttribute("duration"), "section"),
+          effects: collectEffects(element)
+        };
+      }
+      if (element instanceof UnrollTransitionElement) {
+        return {
+          element,
+          kind: "transition",
+          duration: parseDuration(element.getAttribute("duration"), "transition"),
+          type: readTransitionType(element)
+        };
+      }
+      throw new TypeError(`Unexpected child of unroll-view: <${element.localName}>`);
+    });
+  }
+  var UnrollViewElement = class extends HTMLElement {
+    static observedAttributes = [progressAttribute];
+    #layoutStyle;
+    #track;
+    #stage;
+    #entries = [];
+    #timeline;
+    #ready = pendingReady();
+    #connection;
+    #maxTop = 0;
+    #lastTop = 0;
+    #savedProgress;
+    #attributeProgress;
+    #position = emptyPosition;
+    #updating = false;
+    #queue = [];
+    #playing = false;
+    #rate = 1;
+    #loop = false;
+    #playPosition = 0;
+    #lastFrame;
+    #frame = null;
+    constructor() {
+      super();
+      const shadow = this.attachShadow({ mode: "open" });
+      shadow.innerHTML = `
+      <style>
+        :host { --progress: 0; }
+        :host(:not([hidden])) { display: block; }
+        ::slotted(unroll-transition) { display: none !important; }
+      </style>
+      <style id="layout" media="not all">
+        :host {
+          height: 100dvh;
+          overflow-y: auto;
+          overflow-x: hidden;
+          overflow-anchor: none;
+        }
+        :host([data-progress]) { overflow-y: hidden; }
+        .stage {
+          position: sticky;
+          top: 0;
+          isolation: isolate;
+          overflow: clip;
+        }
+        ::slotted(unroll-section) { position: absolute; inset: 0; pointer-events: none; }
+      </style>
+      <div class="track"><div class="stage"><slot></slot></div></div>
+    `;
+      this.#layoutStyle = shadow.querySelector("#layout");
+      this.#track = shadow.querySelector(".track");
+      this.#stage = shadow.querySelector(".stage");
+    }
+    get ready() {
+      return this.#ready.promise;
+    }
+    get duration() {
+      return this.#position.duration;
+    }
+    get position() {
+      return this.#position.position;
+    }
+    get progress() {
+      return this.#position.progress;
+    }
+    get current() {
+      return this.#position.current;
+    }
+    get playing() {
+      return this.#playing;
+    }
+    get playbackRate() {
+      return this.#rate;
+    }
+    set playbackRate(rate) {
+      if (typeof rate !== "number") throw new TypeError("playbackRate must be a number");
+      if (!Number.isFinite(rate) || rate <= 0) throw new RangeError("playbackRate must be finite and positive");
+      this.#rate = rate;
+    }
+    get loop() {
+      return this.#loop;
+    }
+    set loop(loop) {
+      this.#loop = Boolean(loop);
+    }
+    attributeChangedCallback(name, previous, value) {
+      if (previous !== value) this.#run(() => this.#updateProgressAttribute(value));
+    }
+    #updateProgressAttribute(value) {
+      const previous = this.#attributeProgress;
+      if (value === null) {
+        this.#attributeProgress = void 0;
+        if (this.#timeline) {
+          this.#savedProgress = previous;
+          this.#measure();
+        }
+        return;
+      }
+      const requested = parseNumber(value.trim());
+      this.#attributeProgress = Number.isFinite(requested) ? clamp01(requested) : previous ?? this.#savedProgress ?? this.progress;
+      if (!this.#timeline) return;
+      if (previous !== void 0) {
+        if (this.current) this.#commitProgress(this.#attributeProgress);
+        return;
+      }
+      const connection = this.#connection;
+      const paused = this.#stopPlayback();
+      this.#measure();
+      if (paused && this.#connection === connection) this.dispatchEvent(new Event("pause"));
+    }
+    connectedCallback() {
+      if (!this.isConnected || this.#connection) return;
+      const connection = { listeners: new AbortController(), document: this.ownerDocument };
+      this.#connection = connection;
+      const initialize = () => {
+        if (this.#connection === connection) this.#run(() => this.#initialize(connection));
+      };
+      if (connection.document.readyState === "loading") {
+        connection.document.addEventListener("DOMContentLoaded", initialize, {
+          once: true,
+          signal: connection.listeners.signal
+        });
+      } else {
+        queueMicrotask(initialize);
+      }
+    }
+    disconnectedCallback() {
+      const connection = this.#connection;
+      if (!connection) return;
+      this.#connection = void 0;
+      connection.listeners.abort();
+      connection.observer?.disconnect();
+      this.#queue.length = 0;
+      this.#savedProgress = void 0;
+      const paused = this.#stopPlayback();
+      if (this.#ready.status !== "pending") this.#ready = pendingReady();
+      const reset = this.#resetPosition();
+      this.#entries = [];
+      this.#timeline = void 0;
+      this.#notifyProgress(void 0, ...reset);
+      if (paused && !this.#connection) this.dispatchEvent(new Event("pause"));
+    }
+    #initialize(connection) {
+      try {
+        const entries = readEntries(this);
+        this.#timeline = buildTimeline(entries);
+        this.#entries = entries;
+      } catch (error) {
+        this.#ready.status = "rejected";
+        this.#ready.reject(error);
+        console.error("Unroll initialization failed", this, error);
+        return;
+      }
+      if (!this.hasAttribute("tabindex")) this.tabIndex = 0;
+      const { signal } = connection.listeners;
+      this.addEventListener("scroll", (event) => {
+        if (event.target === this) this.#run(() => this.#updateFromNativeScroll());
+      }, { passive: true, signal });
+      for (const name of ["wheel", "touchmove"]) {
+        this.addEventListener(name, () => this.pause(), { passive: true, capture: true, signal });
+      }
+      this.addEventListener("keydown", (event) => {
+        if (event.defaultPrevented || !scrollKeys.has(event.key)) return;
+        const target = event.composedPath()[0];
+        if (target.isContentEditable || target.closest?.('input, textarea, select, [role="textbox"]')) return;
+        if (event.key === " " && target.closest?.('button, summary, [role="button"]')) return;
+        this.pause();
+      }, { signal });
+      connection.document.addEventListener("visibilitychange", () => {
+        this.#cancelFrame();
+        this.#scheduleFrame();
+      }, { signal });
+      connection.observer = new ResizeObserver(() => {
+        if (this.#connection === connection) this.#run(() => this.#measure());
+      });
+      connection.observer.observe(this);
+      this.#measure();
+    }
+    #measure() {
+      this.#layoutStyle.removeAttribute("media");
+      const height = this.clientHeight;
+      if (!height) {
+        this.#waitForLayout();
+        return;
+      }
+      this.#stage.style.height = `${height}px`;
+      if (this.#attributeProgress !== void 0) {
+        this.#track.style.removeProperty("height");
+        if (this.scrollTop) this.#scrollInstantly(0);
+        this.#maxTop = 0;
+        this.#savedProgress = void 0;
+        this.#commitProgress(this.#attributeProgress);
+        return;
+      }
+      const savedProgress = this.#maxTop ? this.progress : this.#savedProgress;
+      const trackHeight = Math.min(Number.MAX_VALUE, height * (this.#timeline.duration + 1));
+      this.#track.style.height = `${trackHeight}px`;
+      const savedTop = this.scrollTop;
+      this.#scrollInstantly(this.scrollHeight);
+      const maxTop = this.scrollTop;
+      if (!(maxTop > 0)) {
+        this.#waitForLayout();
+        return;
+      }
+      this.#maxTop = maxTop;
+      this.#savedProgress = void 0;
+      this.#scrollInstantly(savedProgress === void 0 ? savedTop : savedProgress * maxTop);
+      this.#commitScroll();
+    }
+    #waitForLayout() {
+      if (!this.current) {
+        this.#releaseLayout();
+        return;
+      }
+      this.#savedProgress = this.progress;
+      const paused = this.#stopPlayback();
+      this.#ready = pendingReady();
+      const connection = this.#connection;
+      this.#notifyProgress(connection, ...this.#resetPosition());
+      if (paused && this.#connection === connection) this.dispatchEvent(new Event("pause"));
+    }
+    #resetPosition() {
+      const rootChanged = this.current !== null;
+      this.#maxTop = 0;
+      this.#position = emptyPosition;
+      this.style.removeProperty("--progress");
+      this.#releaseLayout();
+      const changed = [];
+      for (const { element, kind, effects } of this.#entries) {
+        const state = { progress: 0, active: false };
+        if (kind === "section") {
+          state.visible = false;
+          releaseSection(element);
+          for (const effect of effects) releaseEffect(effect);
+        }
+        if (setIntervalState(element, 0, state)) changed.push([element, state]);
+      }
+      return [changed, rootChanged ? emptyPosition : null];
+    }
+    #releaseLayout() {
+      this.#layoutStyle.media = "not all";
+      this.#track.style.removeProperty("height");
+      this.#stage.style.removeProperty("height");
+    }
+    #assertReady() {
+      if (this.#ready.status !== "resolved" || !this.isConnected) {
+        throw new DOMException("Unroll is not ready", "InvalidStateError");
+      }
+    }
+    seek(progress) {
+      this.#assertReady();
+      if (!Number.isFinite(progress)) throw new TypeError("seek requires a finite number");
+      const target = clamp01(progress);
+      if (this.hasAttribute(progressAttribute)) {
+        this.setAttribute(progressAttribute, String(target));
+        return;
+      }
+      this.#run(() => {
+        this.#assertReady();
+        this.#scrollInstantly(target * this.#maxTop);
+        this.#commitScroll();
+        this.#lastFrame = void 0;
+      });
+    }
+    #scrollInstantly(top) {
+      this.scrollTo({ top, behavior: "instant" });
+    }
+    #updateFromNativeScroll() {
+      if (!this.#maxTop || this.scrollTop === this.#lastTop) return;
+      if (this.scrollTop === 0 && !this.clientHeight) {
+        this.#waitForLayout();
+        return;
+      }
+      const paused = this.#stopPlayback();
+      this.#commitScroll();
+      if (paused && this.#maxTop) this.dispatchEvent(new Event("pause"));
+    }
+    #commitScroll(options) {
+      this.#lastTop = this.scrollTop;
+      this.#commitProgress(progressFromScroll(this.#lastTop, this.#maxTop), options);
+    }
+    #commitProgress(progress, { preservePlayPosition = false } = {}) {
+      const connection = this.#connection;
+      const ready = this.#ready;
+      const duration = this.#timeline.duration;
+      const position = progress * duration;
+      if (!preservePlayPosition) this.#playPosition = position;
+      const { current, intervals } = evaluateTimeline(this.#timeline, position);
+      const detail = { progress, position, duration, current: this.#entries[current].element };
+      const rootChanged = progress !== this.progress || position !== this.position || detail.current !== this.current;
+      if (!rootChanged) return;
+      this.#position = detail;
+      this.style.setProperty("--progress", progress);
+      const currentEntry = this.#entries[current];
+      const [outgoing, incoming] = currentEntry.kind === "transition" ? transitionLayers(currentEntry.type, intervals[current].progress) : [];
+      const focused = this.getRootNode().activeElement;
+      let moveFocus = false;
+      const changed = [];
+      for (const [index, entry] of this.#entries.entries()) {
+        const state = intervals[index];
+        if (setIntervalState(entry.element, entry.duration, state)) changed.push([entry.element, state]);
+        if (entry.kind === "section") {
+          if (!state.active && entry.element.contains(focused)) moveFocus = true;
+          const layer = index === current - 1 ? outgoing : index === current + 1 ? incoming : void 0;
+          showSection(entry.element, { ...state, ...layer });
+          for (const effect of entry.effects) {
+            if (showEffect(effect, state.progress) && effect.element.contains(focused)) moveFocus = true;
+          }
+        }
+      }
+      if (ready.status === "pending" && this.#connection === connection) {
+        ready.status = "resolved";
+        ready.resolve();
+      }
+      if (moveFocus && this.#connection === connection) this.focus({ preventScroll: true });
+      this.#notifyProgress(connection, changed, detail);
+    }
+    #notifyProgress(connection, changed, detail) {
+      for (const [element, state] of changed) {
+        if (this.#connection !== connection) return;
+        element.dispatchEvent(new CustomEvent("progresschange", { detail: state }));
+      }
+      if (detail && this.#connection === connection) {
+        this.dispatchEvent(new CustomEvent("progresschange", { detail: { ...detail } }));
+      }
+    }
+    #run(operation) {
+      if (this.#updating) {
+        this.#queue.push(operation);
+        return;
+      }
+      this.#updating = true;
+      const errors = [];
+      for (let next = operation; next; next = this.#queue.shift()) {
+        try {
+          next();
+        } catch (error) {
+          errors.push(error);
+        }
+      }
+      this.#updating = false;
+      for (const error of errors.slice(1)) queueMicrotask(() => {
+        throw error;
+      });
+      if (errors.length) throw errors[0];
+    }
+    play() {
+      this.#assertReady();
+      if (this.hasAttribute(progressAttribute)) {
+        throw new DOMException("Unroll progress is controlled by data-progress", "InvalidStateError");
+      }
+      this.#run(() => {
+        this.#assertReady();
+        if (this.#playing) return;
+        const connection = this.#connection;
+        if (this.progress === 1) {
+          this.#scrollInstantly(0);
+          this.#commitScroll();
+        }
+        if (this.#connection !== connection) return;
+        this.#playPosition = this.position;
+        this.#playing = true;
+        this.#scheduleFrame();
+        this.dispatchEvent(new Event("play"));
+      });
+    }
+    pause() {
+      this.#run(() => {
+        if (this.#stopPlayback()) this.dispatchEvent(new Event("pause"));
+      });
+    }
+    #stopPlayback() {
+      const wasPlaying = this.#playing;
+      this.#playing = false;
+      this.#cancelFrame();
+      return wasPlaying;
+    }
+    #cancelFrame() {
+      if (this.#frame !== null) cancelAnimationFrame(this.#frame);
+      this.#frame = null;
+      this.#lastFrame = void 0;
+    }
+    #scheduleFrame() {
+      const connection = this.#connection;
+      if (this.#frame !== null || !this.#playing || connection.document.hidden) return;
+      this.#frame = requestAnimationFrame((timestamp) => {
+        if (this.#connection !== connection || !this.#playing) return;
+        this.#frame = null;
+        this.#run(() => this.#tick(timestamp, connection));
+      });
+    }
+    #tick(timestamp, connection) {
+      if (connection.document.hidden) {
+        this.#lastFrame = void 0;
+        return;
+      }
+      if (this.scrollTop !== this.#lastTop) {
+        this.#updateFromNativeScroll();
+        return;
+      }
+      if (this.scrollTop === 0 && !this.clientHeight) {
+        this.#waitForLayout();
+        return;
+      }
+      const elapsed = this.#lastFrame === void 0 ? 0 : (timestamp - this.#lastFrame) / 1e3;
+      this.#lastFrame = timestamp;
+      const duration = this.duration;
+      const remaining = duration - this.#playPosition;
+      let advance = elapsed * this.#rate;
+      if (this.#loop) {
+        if (!Number.isFinite(advance)) advance = elapsed % (duration / this.#rate) * this.#rate;
+        advance %= duration;
+      }
+      const target = advance < remaining ? this.#playPosition + advance : this.#loop ? advance - remaining : duration;
+      this.#playPosition = target;
+      this.#scrollInstantly(target / duration * this.#maxTop);
+      this.#commitScroll({ preservePlayPosition: true });
+      if (this.#connection !== connection) return;
+      if (!this.#loop && this.progress === 1) {
+        this.#stopPlayback();
+        this.dispatchEvent(new Event("pause"));
+        if (this.#connection === connection) this.dispatchEvent(new Event("ended"));
+      } else {
+        this.#scheduleFrame();
+      }
+    }
+  };
+
+  // src/index.js
+  for (const [name, constructor] of [
+    ["unroll-section", UnrollSectionElement],
+    ["unroll-transition", UnrollTransitionElement],
+    ["unroll-view", UnrollViewElement]
+  ]) {
+    if (!customElements.get(name)) customElements.define(name, constructor);
+  }
+})();
+  </script>
+  <script>
+(async () => {
+  'use strict';
+
+  const deck = document.querySelector('#deck');
+  const root = document.documentElement;
+  const intervals = [...deck.children];
+  const sections = intervals.filter(element => element.localName === 'unroll-section');
+  const timeline = document.querySelector('#timeline');
+  const chapterNav = document.querySelector('#chapters');
+  const chapterSelect = document.querySelector('#chapter-select');
+  const nowIndex = document.querySelector('#now-index');
+  const nowTitle = document.querySelector('#now-title');
+  const nowDetail = document.querySelector('#now-detail');
+  const play = document.querySelector('#play');
+  const rate = document.querySelector('#rate');
+  const loop = document.querySelector('#loop');
+  const log = document.querySelector('#log');
+  const pad = n => String(n).padStart(2, '0');
+  const typeOf = transition => transition.getAttribute('type') ?? 'fade';
+  let readingPane;
+
+  await deck.ready;
+
+  // The timeline figure and the chapter buttons are both derived from the deck's own intervals.
+  const segments = new Map();
+  for (const element of intervals) {
+    const segment = document.createElement('div');
+    const isSection = element.localName === 'unroll-section';
+    segment.className = isSection ? 'segment' : 'segment transition';
+    segment.style.flexGrow = element.duration;
+    segment.textContent = isSection ? pad(sections.indexOf(element) + 1) : typeOf(element);
+    timeline.append(segment);
+    segments.set(element, segment);
+  }
+
+  const chapterButtons = sections.map((section, index) => {
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.setAttribute('aria-label', `${pad(index + 1)} ${section.dataset.title}`);
+    button.title = section.dataset.title;
+    button.addEventListener('click', () => goToChapter(index));
+    chapterNav.append(button);
+    chapterSelect.add(new Option(section.dataset.title, index));
+    return button;
+  });
+
+  function goToChapter(index) {
+    const section = sections[index];
+    deck.pause();
+    let start = 0;
+    for (const element of intervals) {
+      if (element === section) break;
+      start += element.duration;
+    }
+    // A fraction of the chapter keeps the seek on its side of a pixel-rounded boundary.
+    deck.seek(index ? (start + section.duration * 0.005) / deck.duration : 0);
+  }
+
+  function updateReadingPane() {
+    if (!readingPane) return;
+    if (getComputedStyle(readingPane).overflowY === 'auto' && readingPane.scrollHeight > readingPane.clientHeight + 1) {
+      readingPane.tabIndex = 0;
+    } else {
+      readingPane.removeAttribute('tabindex');
+    }
+  }
+
+  function updateRoot() {
+    const { current, progress } = deck;
+    if (!current) return;
+    root.style.setProperty('--deck-progress', progress);
+    for (const [element, segment] of segments) segment.toggleAttribute('data-current', element === current);
+
+    const isSection = current.localName === 'unroll-section';
+    const index = isSection ? sections.indexOf(current) : sections.indexOf(current.nextElementSibling);
+    const chapter = isSection ? index : index - 1;
+    chapterButtons.forEach((button, i) => {
+      if (i === chapter) button.setAttribute('aria-current', 'step');
+      else button.removeAttribute('aria-current');
+    });
+    chapterSelect.value = chapter;
+    const pane = isSection ? current.querySelector('.slide') : null;
+    if (pane !== readingPane) {
+      readingPane?.removeAttribute('tabindex');
+      readingPane = pane;
+      updateReadingPane();
+    }
+    nowIndex.textContent = pad(index + 1);
+    nowTitle.textContent = isSection ? sections[index].dataset.title : `→ ${sections[index].dataset.title}`;
+    nowDetail.textContent = isSection
+      ? `section ${current.progress.toFixed(2)} · total ${progress.toFixed(2)}`
+      : `${typeOf(current)} transition ${current.progress.toFixed(2)} · total ${progress.toFixed(2)}`;
+  }
+
+  // Events chapter: a canvas drawn only from the section's progress.
+  const eventsSection = document.querySelector('#events-section');
+  const canvas = document.querySelector('#harmonograph');
+  const context = canvas.getContext('2d');
+  const readouts = {
+    progress: document.querySelector('#event-progress'),
+    active: document.querySelector('#event-active'),
+    visible: document.querySelector('#event-visible'),
+    position: document.querySelector('#event-position'),
+  };
+  const steps = 1800;
+  const length = 150;
+  const curve = Array.from({ length: steps + 1 }, (_, i) => {
+    const t = (i / steps) * length;
+    const decay = Math.exp(-0.012 * t);
+    return [
+      (Math.sin(2.01 * t) * 0.62 + Math.sin(3 * t + 1.2) * 0.33) * decay,
+      (Math.sin(3.02 * t + 0.4) * 0.6 + Math.sin(2 * t + 2.1) * 0.35) * decay,
+    ];
+  });
+
+  function drawCurve() {
+    const size = canvas.clientWidth;
+    if (!size) return;
+    const ratio = devicePixelRatio || 1;
+    if (canvas.width !== Math.round(size * ratio)) {
+      canvas.width = canvas.height = Math.round(size * ratio);
+    }
+    const end = Math.round(eventsSection.progress * steps);
+    const scale = size * 0.46;
+    context.setTransform(ratio, 0, 0, ratio, (size * ratio) / 2, (size * ratio) / 2);
+    context.clearRect(-size / 2, -size / 2, size, size);
+    context.lineWidth = 1;
+    context.strokeStyle = '#3a3e46';
+    context.beginPath();
+    context.arc(0, 0, scale, 0, Math.PI * 2);
+    context.moveTo(-scale, 0);
+    context.lineTo(scale, 0);
+    context.moveTo(0, -scale);
+    context.lineTo(0, scale);
+    context.stroke();
+    if (!end) return;
+    context.lineWidth = 1.25;
+    context.strokeStyle = '#f3f0e8bb';
+    context.beginPath();
+    for (let i = 0; i <= end; i++) {
+      const [x, y] = curve[i];
+      if (i) context.lineTo(x * scale, y * scale);
+      else context.moveTo(x * scale, y * scale);
+    }
+    context.stroke();
+    const [x, y] = curve[end];
+    context.fillStyle = '#e8492c';
+    context.beginPath();
+    context.arc(x * scale, y * scale, 5, 0, Math.PI * 2);
+    context.fill();
+  }
+
+  eventsSection.addEventListener('progresschange', ({ detail }) => {
+    readouts.progress.textContent = detail.progress.toFixed(3);
+    readouts.active.textContent = detail.active;
+    readouts.visible.textContent = detail.visible;
+    drawCurve();
+  });
+  new ResizeObserver(drawCurve).observe(canvas);
+
+  // Player and event log use only the public playback API.
+  function updatePlayer() {
+    play.setAttribute('aria-pressed', deck.playing);
+    play.setAttribute('aria-label', deck.playing ? '一時停止' : '再生');
+  }
+
+  function record(type) {
+    log.querySelector('.empty')?.remove();
+    const item = document.createElement('li');
+    const name = document.createElement('b');
+    const detail = document.createElement('span');
+    name.textContent = type;
+    detail.textContent = `progress ${deck.progress.toFixed(3)}`;
+    item.append(name, detail);
+    log.prepend(item);
+    while (log.children.length > 6) log.lastElementChild.remove();
+  }
+
+  deck.playbackRate = Number(rate.value);
+  deck.addEventListener('progresschange', () => {
+    updateRoot();
+    readouts.position.textContent = deck.position.toFixed(2);
+  });
+  for (const type of ['play', 'pause', 'ended']) {
+    deck.addEventListener(type, () => {
+      updatePlayer();
+      record(type);
+    });
+  }
+
+  play.addEventListener('click', () => (deck.playing ? deck.pause() : deck.play()));
+  chapterSelect.addEventListener('change', () => goToChapter(Number(chapterSelect.value)));
+  new ResizeObserver(updateReadingPane).observe(deck);
+  rate.addEventListener('change', () => { deck.playbackRate = Number(rate.value); });
+  loop.addEventListener('click', () => {
+    deck.loop = !deck.loop;
+    loop.setAttribute('aria-pressed', deck.loop);
+  });
+  document.querySelector('#replay').addEventListener('click', () => {
+    deck.seek(0);
+    deck.play();
+  });
+  document.querySelector('#jump').addEventListener('click', () => goToChapter(sections.indexOf(document.querySelector('#keyframes-section'))));
+
+  for (const control of [play, rate, loop, chapterSelect]) control.disabled = false;
+  updateRoot();
+  updatePlayer();
+  drawCurve();
+  readouts.position.textContent = deck.position.toFixed(2);
+  deck.focus({ preventScroll: true });
+})();
+  </script>
+</body>
+</html>

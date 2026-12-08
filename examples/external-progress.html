@@ -1,0 +1,73 @@
+<!doctype html>
+<html lang="ja">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>外部入力 | Unroll</title>
+<link rel="stylesheet" href="examples.css">
+<style>
+  .readings { display: flex; flex-wrap: wrap; gap: .35rem 1rem; margin: .5rem 0; }
+  .readings div { display: flex; gap: .5rem; }
+  .readings dd { margin: 0; font-variant-numeric: tabular-nums; }
+  .section-meter { width: min(100%, 20rem); height: .35rem; margin-top: 1rem; background: #809387; }
+  .section-meter i { display: block; height: 100%; background: #165a5c; transform: scaleX(var(--progress, 0)); transform-origin: left; }
+</style>
+<script defer src="../dist/unroll.js"></script>
+<main>
+  <nav aria-label="Unroll のサンプル">
+    <a href="basic.html">基本</a>
+    <a href="transitions.html">切り替え</a>
+    <a href="effects.html">出現・消失</a>
+    <a href="playback.html">自動再生</a>
+    <a href="external-progress.html" aria-current="page">外部入力</a>
+    <a href="reading.html">長文</a>
+  </nav>
+  <h1>外部入力で進行を指定する</h1>
+  <p>スライダーは <code>data-progress</code> を更新します。チェックを外すと、その位置からデッキをスクロールできます。</p>
+  <div class="controls">
+    <label><input type="checkbox" id="external-mode" checked disabled> 外部進行を使う</label>
+    <label>全体進行 <input id="external-progress" type="range" min="0" max="1" step="0.001" value="0" disabled></label>
+  </div>
+  <dl class="readings">
+    <div><dt>全体</dt><dd id="deck-progress">0.000</dd></div>
+    <div><dt>現在の区間</dt><dd id="section-name">接近</dd></div>
+    <div><dt>区間内</dt><dd id="section-progress">0.000</dd></div>
+  </dl>
+  <unroll-view id="deck" data-progress="0" aria-label="外部入力のデモ">
+    <unroll-section data-title="接近">
+      <div class="frame"><h2>接近</h2><p>このバーはセクションの <code>--progress</code> で伸びます。</p><div class="section-meter" aria-hidden="true"><i></i></div></div>
+    </unroll-section>
+    <unroll-transition duration=".5"></unroll-transition>
+    <unroll-section class="warm" data-title="周回">
+      <div class="frame"><h2>周回</h2><p>次のセクションは、区間内の値が 0 から始まります。</p><div class="section-meter" aria-hidden="true"><i></i></div></div>
+    </unroll-section>
+  </unroll-view>
+</main>
+<script>
+  document.addEventListener('DOMContentLoaded', async () => {
+    const deck = document.querySelector('#deck');
+    const mode = document.querySelector('#external-mode');
+    const slider = document.querySelector('#external-progress');
+    const whole = document.querySelector('#deck-progress');
+    const title = document.querySelector('#section-name');
+    const local = document.querySelector('#section-progress');
+    await deck.ready;
+
+    function render() {
+      if (!deck.current) return;
+      slider.value = deck.progress;
+      whole.textContent = deck.progress.toFixed(3);
+      title.textContent = deck.current.dataset.title ?? '切り替え';
+      local.textContent = deck.current.progress.toFixed(3);
+    }
+
+    slider.addEventListener('input', () => deck.setAttribute('data-progress', slider.value));
+    mode.addEventListener('change', () => {
+      if (mode.checked) deck.setAttribute('data-progress', deck.progress);
+      else deck.removeAttribute('data-progress');
+      slider.disabled = !mode.checked;
+    });
+    deck.addEventListener('progresschange', render);
+    render();
+    mode.disabled = slider.disabled = false;
+  });
+</script>

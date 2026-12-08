@@ -1,0 +1,62 @@
+<!doctype html>
+<html lang="ja">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>長文と動きの軽減 | Unroll</title>
+<link rel="stylesheet" href="examples.css">
+<style>
+  .reading-deck { height: min(62dvh, 24rem); }
+  .reading-deck:not(:defined) { display: block; height: auto; }
+  .reading-deck unroll-section { display: block; }
+  .reading-pane {
+    box-sizing: border-box;
+    height: 100%;
+    margin-inline-end: 2rem;
+    padding: clamp(1rem, 4vw, 2rem);
+    border-inline-end: 1px solid #9caeaa;
+    overflow-y: auto;
+    overscroll-behavior-y: contain;
+    overflow-wrap: anywhere;
+  }
+  .reading-pane:focus-visible { outline: 3px solid #165a5c; outline-offset: -4px; }
+  .reading-pane p { max-width: 40ch; }
+  @media (prefers-reduced-motion: reduce) {
+    .rotor { transform: none; }
+  }
+</style>
+<script defer src="../dist/unroll.js"></script>
+<main>
+  <nav aria-label="Unroll のサンプル">
+    <a href="basic.html">基本</a>
+    <a href="transitions.html">切り替え</a>
+    <a href="effects.html">出現・消失</a>
+    <a href="playback.html">自動再生</a>
+    <a href="external-progress.html">外部入力</a>
+    <a href="reading.html" aria-current="page">長文</a>
+  </nav>
+  <h1>長文と動きの軽減</h1>
+  <p>「観測メモ」の上でスクロールするか、Tab で移動して矢印キーを使うと、章を進めずに本文を読めます。次の章へ進むには、デッキの余白でスクロールするか、デッキ自体にフォーカスして矢印キーを使います。</p>
+
+  <unroll-view class="reading-deck" aria-label="月の観測ノート">
+    <unroll-section>
+      <div class="reading-pane" role="region" aria-labelledby="reading-title" tabindex="0">
+        <h2 id="reading-title">観測メモ</h2>
+        <p>同じ時刻に、同じ場所から月を見てみます。最初に日付と時刻を記録し、月がどの方角に見えるかをメモします。建物や木が近くにあれば、その位置も目印にします。</p>
+        <p>月が見えない日も記録できます。雲で隠れているのか、見渡せる範囲にいないのか、分かることだけを書きます。観察できた日は明るい部分の形を、見えた向きのまま絵にします。</p>
+        <p>数日分のメモが揃ったら、月の絵と目印の位置を並べます。見えた方角、地平線からの高さ、輪郭の変化を、別々に比べます。天気や場所が違った場合は、欄外に書き添えます。</p>
+        <p>時間を変えて観察したときは、同じ日の観察でも別の欄に書きます。日による違いと、時刻による違いをたどれるように、メモには時刻を残します。</p>
+        <p><a href="#reading-notes">作例の解説へ</a></p>
+      </div>
+    </unroll-section>
+    <unroll-section class="warm">
+      <div class="reading-pane">
+        <h2>月の位置</h2>
+        <p>円の回転は、章の進行を示す装飾です。OS の設定で動きを軽減すると静止します。</p>
+        <div class="rotor" aria-hidden="true"></div>
+      </div>
+    </unroll-section>
+  </unroll-view>
+
+  <h2 id="reading-notes">作例の解説</h2>
+  <p>本文の領域を <code>overflow-y: auto</code> と <code>tabindex="0"</code> でスクロールできるようにしています。装飾の回転は CSS の <code>prefers-reduced-motion</code> で止めます。</p>
+</main>
