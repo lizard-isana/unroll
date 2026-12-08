@@ -1,14 +1,20 @@
 # Unroll
+スクロールを、タイムラインに。
 
-HTML のセクションをスクロール位置に合わせて進める、実行時依存のない Web Components ライブラリです。
+Unrollはスクロールでシーケンスを制御するスクロールアニメーションライブラリです。
+外部依存なし、ビルドツール不要で、ライブラリを読み込むだけで動作します。
 
-[機能紹介の HTML](examples/tour.html) · [導入方法](#導入方法) · [最小構成](#最小構成) · [API リファレンス](docs/api.md) · [サンプル](#サンプル) · [Releases](https://github.com/lizard-isana/unroll/releases)
+- [機能紹介](https://lizard-isana.github.io/unroll/) 
+- [導入方法](#導入方法)
+- [最小構成](#最小構成) 
+- [API リファレンス](docs/api.md) 
+- [サンプル](#サンプル) 
+- [Releases](https://github.com/lizard-isana/unroll/releases)
 
-機能紹介の HTML は、保存してブラウザで開けます。GitHub Pages のトップも同じ機能紹介です。
 
 ## 導入方法
 
-すぐに試すには [基本デモの単体 HTML](examples/basic-standalone.html) を保存して開いてください。Unroll 本体を内蔵しているので、このファイルだけで動きます。
+すぐに試すには [基本デモのスタンドアロン版](examples/basic-standalone.html) を保存して開いてください。Unroll 本体を内蔵しているので、このファイルだけで動きます。
 
 ### 最小構成
 
