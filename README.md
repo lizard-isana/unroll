@@ -186,9 +186,7 @@ npm run test:browser
 npm run test:pages
 ```
 
-`npm run build:pages` は、機能紹介を `build/pages/index.html` として生成します。`python3 -m http.server 8000 --bind 127.0.0.1 --directory build/pages` でローカル配信できます。公開時のリボンのリンク先は GitHub Actions のリポジトリ名から設定します。 [公開プラン](ai/PUBLIC_RELEASE_PLAN.md)
-
-macOS 27.0.1 上の Playwright 1.62.1 で Chromium 151、Firefox 153、WebKit 26.5 を動作確認しました。実機の iOS Safari、実機タッチ操作、ブラウザの対応下限は未検証です。
+`npm run build:pages` は、機能紹介を `build/pages/index.html` として生成します。
 
 MVP は縦方向の独立したスクロール領域と静的なマークアップを対象とします。外部入力はデッキのスクロール入力から切り替えて使用します。接続中のタイムラインやエフェクト指定の変更は、動的に再構築されません。トランジション中は前後のセクションが操作対象から外れます。
 
