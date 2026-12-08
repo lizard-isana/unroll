@@ -4,10 +4,11 @@ import { build } from 'esbuild';
 
 const root = new URL('../', import.meta.url);
 const tourFile = new URL('examples/tour.html', root);
-const [source, tour, script, { outputFiles }] = await Promise.all([
+const [source, tour, script, hud, { outputFiles }] = await Promise.all([
   readFile(new URL('examples/basic.html', root), 'utf8'),
   readFile(tourFile, 'utf8'),
   readFile(new URL('dist/unroll.js', root), 'utf8'),
+  readFile(new URL('dist/unroll-hud.js', root), 'utf8'),
   build({
     absWorkingDir: fileURLToPath(root),
     entryPoints: ['examples/examples.css'],
@@ -33,7 +34,11 @@ const standalone = source
 
 await writeFile(new URL('examples/basic-standalone.html', root), `${standalone}\n<script>\n${script.trimEnd()}\n</script>\n`);
 
-// The feature tour is written as one file; only its embedded runtime is regenerated.
-const runtime = /(<script id="unroll-runtime">\r?\n)[\s\S]*?(\r?\n[ \t]*<\/script>)/;
-if (!runtime.test(tour)) throw new Error('Expected <script id="unroll-runtime"> in examples/tour.html');
-await writeFile(tourFile, tour.replace(runtime, (_, open, close) => `${open}${script.trimEnd()}${close}`));
+// Keep the feature tour usable with a single HTML file.
+let standaloneTour = tour;
+for (const [id, bundle] of [['unroll-runtime', script], ['unroll-hud-runtime', hud]]) {
+  const runtime = new RegExp(`(<script id="${id}">\\r?\\n)[\\s\\S]*?(^[ \\t]*</script>)`, 'm');
+  if (!runtime.test(standaloneTour)) throw new Error(`Expected <script id="${id}"> in examples/tour.html`);
+  standaloneTour = standaloneTour.replace(runtime, (_, open, close) => `${open}${bundle.trimEnd()}\n${close}`);
+}
+await writeFile(tourFile, standaloneTour);

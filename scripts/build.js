@@ -7,10 +7,10 @@ const license = await readFile(new URL('LICENSE', root), 'utf8');
 
 await build({
   absWorkingDir: fileURLToPath(root),
-  entryPoints: ['src/index.js'],
+  entryPoints: { unroll: 'src/index.js', 'unroll-hud': 'src/hud.js' },
   bundle: true,
   format: 'iife',
   charset: 'utf8',
-  outfile: 'dist/unroll.js',
+  outdir: 'dist',
   banner: { js: `/*!\n${license.trimEnd()}\n*/` },
 });

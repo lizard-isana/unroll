@@ -97,6 +97,16 @@ for (const [name, engine] of Object.entries({ chromium, firefox, webkit })) {
       await chapters.selectOption({ label: 'CSS 変数' });
       assert.equal(await page.locator('.dial').evaluate(el => getComputedStyle(el).transform), 'none');
       assert.equal(await page.locator('unroll-transition:not([type="fade"])').count(), 0);
+
+      const hud = page.locator('unroll-hud');
+      const deck = page.locator('#deck');
+      await hud.getByRole('combobox', { name: '再生速度' }).selectOption('2');
+      assert.equal(await deck.evaluate(view => view.playbackRate), 2);
+      await hud.getByRole('button', { name: '再生', exact: true }).click();
+      assert.equal(await deck.evaluate(view => view.playing), true);
+      await hud.getByRole('button', { name: '一時停止', exact: true }).click();
+      assert.equal(await deck.evaluate(view => view.playing), false);
+      assert.ok(await hud.evaluate(hud => Number(hud.style.getPropertyValue('--unroll-hud-progress'))) > 0);
     } finally {
       await browser.close();
     }

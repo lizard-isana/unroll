@@ -1,22 +1,25 @@
 :root {
-  color: #182c35;
-  background: #f2f4ef;
+  --example-accent: #555;
+  --example-border: #aaa;
+  accent-color: var(--example-accent);
+  color: #222;
+  background: #f6f6f6;
   font: 17px/1.55 "Atkinson Hyperlegible Next", system-ui, sans-serif;
 }
 body { margin: 0; }
 main { max-width: 62rem; margin: auto; padding: 1rem clamp(1rem, 4vw, 3rem); }
 nav, .controls { display: flex; flex-wrap: wrap; gap: 0.5rem 1rem; align-items: center; }
-a { color: #165a5c; text-underline-offset: 0.2em; }
+a { color: var(--example-accent); text-underline-offset: 0.2em; }
 nav a[aria-current] { font-weight: bold; }
 h1 { font-size: clamp(1.8rem, 5vw, 2.65rem); line-height: 1.12; margin-bottom: 0.5rem; }
 h2 { font-size: clamp(1.7rem, 6vw, 3rem); line-height: 1.12; margin: 0 0 0.45em; }
 unroll-view {
   height: clamp(16rem, 63dvh, 33rem);
-  border: 1px solid #9caeaa;
+  border: 1px solid var(--example-border);
   border-radius: 0.65rem;
-  --unroll-background: #dceae4;
+  --unroll-background: #e9e9e9;
 }
-unroll-view:focus-visible { outline: 3px solid #165a5c; outline-offset: 3px; }
+unroll-view:focus-visible { outline: 3px solid var(--example-accent); outline-offset: 3px; }
 .frame {
   box-sizing: border-box;
   position: relative;
@@ -26,8 +29,8 @@ unroll-view:focus-visible { outline: 3px solid #165a5c; outline-offset: 3px; }
   padding: clamp(1.25rem, 6vw, 4rem);
 }
 .frame p { max-width: 40ch; margin: 0.25em 0; }
-.dark { --unroll-background: #254c50; color: #fff; }
-.dark a { color: #cdf3db; }
+.dark { --unroll-background: #333; color: #fff; }
+.dark a { color: #ddd; }
 .warm { --unroll-background: #f2e4ce; }
 .controls { padding-block: 1rem; }
 .controls button, .controls select { font: inherit; padding: 0.25rem 0.65rem; }
@@ -37,8 +40,8 @@ unroll-view:focus-visible { outline: 3px solid #165a5c; outline-offset: 3px; }
   width: 4rem;
   aspect-ratio: 1;
   border-radius: 50%;
-  border: 4px solid #89a6a0;
-  border-top-color: #165a5c;
+  border: 4px solid var(--example-border);
+  border-top-color: var(--example-accent);
   transform: rotate(calc(var(--progress) * 1turn));
 }
 .term { display: inline-block; }

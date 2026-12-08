@@ -156,9 +156,25 @@ deck.play();
 
 外部のスライダーなどから進行を制御するときは、`deck.setAttribute('data-progress', '0.4')` のように属性を更新します。属性を外すと、同じ場面からデッキ内のスクロールに戻れます。 [属性入力の API](docs/api.md#属性から進行を指定する)
 
+## 再生コントロール
+
+画面に再生コントロールを表示するには、`unroll-hud.js` も読み込み、対象の `unroll-view` の ID を `for` に指定します。
+
+```html
+<script src="unroll.js" defer></script>
+<script src="unroll-hud.js" defer></script>
+<unroll-view id="presentation">
+  <unroll-section>最初の画面</unroll-section>
+  <unroll-section>次の画面</unroll-section>
+</unroll-view>
+<unroll-hud for="presentation"></unroll-hud>
+```
+
+標準の HUD で再生、一時停止、シーク、章移動、速度、ループを操作できます。`Section` と `Total` に、現在の区間と全体の進捗を 0〜1 で表示します。背景は既定で透明です。ページの CSS で見た目や配置を変えられます。 [HUD の API と配置例](docs/api.md#unroll-hud)
+
 ## サンプル
 
-以下の作例は、リポジトリのフォルダー構成のまま HTML をダブルクリックすると開けます。`examples/examples.css` と `dist/unroll.js` を参照します。
+以下の作例は、リポジトリのフォルダー構成のまま HTML をダブルクリックすると開けます。`examples/examples.css` と `dist/unroll.js` を参照し、再生の作例は `dist/unroll-hud.js` も読み込みます。
 
 | 作例 | 試せること |
 | --- | --- |
@@ -175,7 +191,7 @@ deck.play();
 
 ## 開発と動作確認
 
-開発と CI は Node.js 24 系を基準にします。`build:standalone` は配布用 JavaScript、基本デモの単体 HTML、機能ツアーに埋め込まれた本体を更新します。
+開発と CI は Node.js 24 系を基準にします。`build:standalone` は配布用 JavaScript、基本デモの単体 HTML、機能ツアーに埋め込まれた本体と HUD を更新します。
 
 ```sh
 npm ci
@@ -194,6 +210,6 @@ MVP は縦方向の独立したスクロール領域と静的なマークアッ�
 
 ## ライセンスと再配布
 
-Unroll 本体、ドキュメント、サンプルの HTML・CSS・JavaScript は MIT ライセンスです。商用利用や改変、再配布ができます。複製物やコードの実質的な部分を配布する場合は、著作権表示と許諾文を同梱してください。配布用 `unroll.js` と基本デモ・機能ツアーの単体 HTML には、ライセンス全文が含まれています。 [LICENSE](LICENSE)
+Unroll 本体、HUD、ドキュメント、サンプルの HTML・CSS・JavaScript は MIT ライセンスです。商用利用や改変、再配布ができます。複製物やコードの実質的な部分を配布する場合は、著作権表示と許諾文を同梱してください。配布用 JavaScript と基本デモ・機能ツアーの単体 HTML には、ライセンス全文が含まれています。 [LICENSE](LICENSE)
 
 機能紹介のリボンには GitHub 公式の配布画像を使用しています。 [GitHub Ribbons](https://github.blog/news-insights/github-ribbons/)

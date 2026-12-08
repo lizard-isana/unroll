@@ -101,4 +101,44 @@ unroll-section.shared-stacking {
 
 非ループ再生中の `seek(1)` は同期的に終端を表示します。次の再生フレームでも再生中で終端にいれば、そのフレームで終了を通知します。
 
-境界の定義と受入条件は [MVP 仕様書](../ai/unroll-spec-v0.2.md) を参照してください。
+## unroll-hud
+
+`unroll-hud.js` を通常の script で読み込むか、`src/hud.js` を ES Module として読み込むと、任意の操作用要素 `unroll-hud` が登録されます。クラス名は `UnrollHudElement` です。属性 `for` に、同じ文書または同じ Shadow Root 内の `unroll-view` の一意な ID を指定します。ビューの準備ができると操作を始められます。`data-progress` 指定中は、準備済みのビューのシーク、章移動、進捗表示を使えます。
+
+標準の HUD は再生・一時停止とループをアイコンで示し、ドットで章を移動します。章名のツールチップと読み上げ名には、`data-title`、`aria-label`、最初の見出しの順で利用できる名前を使います。進捗は `Section 1` のような章番号付きの表示と `Total` に分け、0〜1 の値を小数第2位まで表示します。章間では `Transition 1→2` のように前後の章番号を示します。ツールチップで元の値と遷移の種類を確認できます。
+
+標準の操作名とツールチップには `Play`、`Pause`、`Speed` などの短い英語を使います。章名を取得できない場合は `Chapter 1` のように表示します。
+
+### 見た目と配置
+
+標準のバーは HUD 自身の幅に合わせて配置を切り替えます。幅が狭いときはシークバーを隠し、再生・速度・ループの操作欄を小さくします。章選択のドットは中央に揃い、狭い場合は独立した行に並びます。
+
+標準のバーは、`--unroll-hud-background`（既定は透明）、`--unroll-hud-color`（既定は継承）、`--unroll-hud-accent`（既定はグレーの `#757575`）、`--unroll-hud-gap` で調整できます。`::part()` で指定できる部品名は `toolbar`、`play`、`seek-field`、`seek`、`readouts`、`progress`、`section-progress`、`chapters`、`chapter`、`transport`、`rate`、`loop` です。HUD 自身の `--unroll-hud-progress` は、対象ビューの全体進行率を 0〜1 で表します。
+
+ビューと HUD を同じ親に入れ、親に確定した高さを与えると、HUD の実際の高さを Grid の `auto` 行に任せられます。以下の例では、HUD を隠すか外すとビューが親の高さを使います。
+
+```css
+.unroll-player { height: 100dvh; }
+.unroll-player > unroll-view { height: 100%; box-sizing: border-box; }
+.unroll-player:has(> unroll-hud:defined:not([hidden])) {
+  display: grid;
+  grid-template-rows: minmax(0, 1fr) auto;
+}
+```
+
+### 操作欄の差し替え
+
+`slot="controls"` を指定した子要素を渡すと、標準のバーを差し替えられます。操作に使う要素に以下の `data-unroll-control` を付けます。ボタンの内容や配置はページ側で指定します。
+
+| 値 | 要素と動作 |
+| --- | --- |
+| `play` | `button`。再生と一時停止を切り替え、再生中は `data-playing` が付きます。読み上げ名は `data-play-label` / `data-pause-label` で指定できます |
+| `seek` | `input type="range"`。範囲は `min="0" max="1"` |
+| `progress` | `output`。全体の進捗値（0〜1） |
+| `section-progress` | `output`。現在の章またはトランジションの進捗値（0〜1） |
+| `rate` | `select`。選択肢の値に正の数値を指定 |
+| `loop` | チェックボックス、または `aria-pressed` が反映される `button` |
+
+外部 JavaScript が速度やループを直接変更した場合、表示は次に HUD がビューの状態を読み直したときに同期します。標準の作例は [シークと自動再生](../examples/playback.html)、差し替え例は [機能ツアー](../examples/tour.html) にあります。
+
+本体の境界の定義と受入条件は [MVP 仕様書](../ai/unroll-spec-v0.2.md) を参照してください。

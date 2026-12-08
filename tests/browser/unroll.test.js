@@ -801,22 +801,24 @@ for (const [name, engine] of Object.entries({ chromium, firefox, webkit })) {
       }, null, { timeout: 5000 });
     }));
 
-    for (const [label, script] of [
-      ['a deferred', '<script defer src="./unroll.js"></script>'],
-      ['a blocking head', '<script src="./unroll.js"></script>'],
-    ]) test(`the classic bundle registers the components via ${label} script tag`, async t => {
+    for (const [label, defer] of [
+      ['deferred', ' defer'],
+      ['blocking head', ''],
+    ]) test(`the classic bundles register components via ${label} script tags`, async t => {
       const temp = await mkdtemp(join(tmpdir(), 'unroll-script-'));
       t.after(() => rm(temp, { recursive: true, force: true }));
       const file = join(temp, 'index.html');
       await Promise.all([
         copyFile(new URL('dist/unroll.js', root), join(temp, 'unroll.js')),
+        copyFile(new URL('dist/unroll-hud.js', root), join(temp, 'unroll-hud.js')),
         writeFile(file, `<!doctype html>
-<head>${script}</head>
-<unroll-view>
+<head><script${defer} src="./unroll.js"></script><script${defer} src="./unroll-hud.js"></script></head>
+<unroll-view id="deck">
   <unroll-section>Start</unroll-section>
   <unroll-transition type="fade"></unroll-transition>
   <unroll-section><p data-unroll-keyframe="1" data-unroll-duration="0">End</p></unroll-section>
-</unroll-view>`),
+</unroll-view>
+<unroll-hud for="deck"></unroll-hud>`),
       ]);
       const page = await browser.newPage();
       t.after(() => page.close());
@@ -833,6 +835,7 @@ for (const [name, engine] of Object.entries({ chromium, firefox, webkit })) {
         return [first, middle, deck.current.textContent, deck.progress, deck.querySelector('p').inert];
       });
       assert.deepEqual(states, ['Start', 'unroll-transition', 'End', 1, false]);
+      assert.equal(await page.locator('unroll-hud').locator('[part="progress"]').textContent(), '1.00');
       assert.deepEqual(errors, []);
     });
 
@@ -875,7 +878,9 @@ for (const [name, engine] of Object.entries({ chromium, firefox, webkit })) {
     test('the single-file feature tour covers every effect and navigates by chapter', async t => {
       const source = await readFile(new URL('examples/tour.html', root), 'utf8');
       const runtime = (await readFile(new URL('dist/unroll.js', root), 'utf8')).trimEnd();
+      const hudRuntime = (await readFile(new URL('dist/unroll-hud.js', root), 'utf8')).trimEnd();
       assert.ok(source.includes(`<script id="unroll-runtime">\n${runtime}\n`), 'run npm run build:standalone');
+      assert.ok(source.includes(`<script id="unroll-hud-runtime">\n${hudRuntime}\n`), 'run npm run build:standalone');
       const temp = await mkdtemp(join(tmpdir(), 'unroll-tour-'));
       t.after(() => rm(temp, { recursive: true, force: true }));
       const file = join(temp, 'tour.html');
@@ -892,8 +897,9 @@ for (const [name, engine] of Object.entries({ chromium, firefox, webkit })) {
         assert.match(await ribbon.getAttribute('href'), /^https:\/\/github\.com\/[^/]+\/[^/]+$/);
         assert.equal(await ribbon.locator('img').evaluate(img => img.complete ? img.naturalWidth : 0), 149);
         const deck = page.locator('#deck');
+        const hud = page.locator('unroll-hud');
         await deck.evaluate(deck => deck.ready);
-        await page.locator('#play:not([disabled])').waitFor();
+        await hud.getByRole('button', { name: '再生', exact: true }).waitFor();
         const structure = await deck.evaluate(deck => ({
           segments: document.querySelectorAll('#timeline .segment').length,
           intervals: deck.children.length,
@@ -924,9 +930,9 @@ for (const [name, engine] of Object.entries({ chromium, firefox, webkit })) {
         await page.getByRole('button', { name: '区間の指定へ' }).click();
         assert.equal(await deck.evaluate(deck => deck.current.dataset.title), '区間の指定');
 
-        await page.locator('#play').click();
+        await hud.getByRole('button', { name: '再生', exact: true }).click();
         assert.equal(await deck.evaluate(deck => deck.playing), true);
-        await page.locator('#play').click();
+        await hud.getByRole('button', { name: '一時停止', exact: true }).click();
         assert.equal(await page.locator('#log li').first().locator('b').textContent(), 'pause');
 
         const end = await deck.evaluate(deck => {
@@ -997,6 +1003,82 @@ for (const [name, engine] of Object.entries({ chromium, firefox, webkit })) {
       }
     });
 
+    test('independent HUDs follow their target across mode changes and rebinding', () => inPage(async page => {
+      page.setDefaultTimeout(5000);
+      await page.addScriptTag({ url: base + '/dist/unroll-hud.js' });
+      await page.evaluate(async () => {
+        document.body.innerHTML = `
+          <unroll-hud id="hud" for="first"></unroll-hud>
+          <unroll-view id="first" style="height:120px"><unroll-section>First</unroll-section></unroll-view>
+          <unroll-view id="second" style="height:120px"><unroll-section>Second</unroll-section></unroll-view>
+          <unroll-hud for="second"></unroll-hud>`;
+        await Promise.all(Array.from(document.querySelectorAll('unroll-view'), deck => deck.ready));
+      });
+      const hud = page.locator('#hud');
+      const first = page.locator('#first');
+      const second = page.locator('#second');
+      const seek = hud.getByRole('slider', { name: 'Seek' });
+      const play = hud.getByRole('button', { name: 'Play' });
+      await seek.fill('1');
+      assert.equal(await first.evaluate(deck => deck.progress), 1);
+      assert.equal(await second.evaluate(deck => deck.progress), 0);
+
+      await first.evaluate(deck => deck.setAttribute('data-progress', '1'));
+      assert.equal(await play.isDisabled(), true);
+      await seek.fill('0');
+      assert.equal(await first.getAttribute('data-progress'), '0');
+      await first.evaluate(deck => deck.removeAttribute('data-progress'));
+      assert.equal(await play.isEnabled(), true);
+
+      await hud.evaluate(hud => hud.setAttribute('for', 'second'));
+      await seek.fill('1');
+      assert.equal(await second.evaluate(deck => deck.progress), 1);
+      assert.equal(await page.locator('unroll-hud').nth(1).locator('[part="progress"]').textContent(), '1.00');
+      await second.evaluate(deck => { deck.replaceWith(deck.cloneNode(true)); });
+      await play.click();
+      assert.equal(await second.evaluate(deck => deck.playing), true);
+      assert.equal(await first.evaluate(deck => deck.playing), false);
+    }));
+
+    test('the HUD keeps the chapter dots centered and compacts the controls at narrow widths', () => inPage(async page => {
+      await page.goto(new URL('examples/playback.html', root).href);
+      let compactHeight;
+      for (const width of [250, 280, 320, 900]) {
+        const result = await page.locator('unroll-view').evaluate(async (deck, width) => {
+          await deck.ready;
+          deck.parentElement.style.width = `${width}px`;
+          const hud = deck.nextElementSibling;
+          const shadow = hud.shadowRoot;
+          const dots = [...shadow.querySelectorAll('[part="chapter"]')];
+          const positions = () => dots.map(dot => {
+            const { x, y } = dot.getBoundingClientRect();
+            return [x, y];
+          });
+          deck.seek(0);
+          const before = positions();
+          deck.seek(.5);
+          const after = positions();
+          const wrapper = hud.getBoundingClientRect();
+          const first = dots[0].getBoundingClientRect();
+          const last = dots.at(-1).getBoundingClientRect();
+          const centered = Math.abs((first.left + last.right) - (wrapper.left + wrapper.right)) < 1;
+          const readoutRight = Math.max(...[...shadow.querySelectorAll('[part="readouts"] output')]
+            .map(output => output.getBoundingClientRect().right));
+          const readoutBottom = shadow.querySelector('[part="readouts"]').getBoundingClientRect().bottom;
+          const transport = shadow.querySelector('[part="transport"]').getBoundingClientRect();
+          const separate = readoutRight <= transport.left || readoutBottom <= transport.top;
+          const seekVisible = shadow.querySelector('[part="seek"]').getClientRects().length > 0;
+          return { before, after, centered, separate, seekVisible, transportHeight: transport.height, current: deck.current.localName };
+        }, width);
+        assert.equal(result.current, 'unroll-transition');
+        assert.deepEqual(result.after, result.before, `HUD width ${width}px`);
+        assert.ok(result.centered && result.separate, `HUD width ${width}px`);
+        assert.equal(result.seekVisible, width === 900, `HUD width ${width}px`);
+        if (width === 320) compactHeight = result.transportHeight;
+        if (width === 900) assert.ok(result.transportHeight > compactHeight);
+      }
+    }));
+
     test('the example pages work from file://', () => inPage(async page => {
       const errors = [];
       page.on('pageerror', error => errors.push(error.message));
@@ -1008,14 +1090,49 @@ for (const [name, engine] of Object.entries({ chromium, firefox, webkit })) {
           if (deck.progress !== 0 || !deck.current?.visible) throw new Error('Initial section is not visible');
         });
         if (sample === 'playback') {
-          const toggle = page.locator('#toggle');
-          await toggle.click();
+          const hud = page.locator('unroll-hud');
+          assert.equal(await hud.locator('[part="toolbar"]').evaluate(bar => getComputedStyle(bar).backgroundColor), 'rgba(0, 0, 0, 0)');
+          const chapterNav = hud.getByRole('navigation', { name: 'Chapters' });
+          const progress = hud.locator('[part="progress"]');
+          const local = hud.locator('[part="section-progress"]');
+          assert.equal(await hud.getByText('Section 1', { exact: true }).isVisible(), true);
+          const progressSnapshot = await locator.evaluate(deck => {
+            deck.seek(.5);
+            const hud = deck.nextElementSibling.shadowRoot;
+            return [
+              hud.querySelector('[part="progress"]').value === deck.progress.toFixed(2),
+              hud.querySelector('[part="section-progress"]').value === deck.current.progress.toFixed(2),
+            ];
+          });
+          assert.deepEqual(progressSnapshot, [true, true]);
+          assert.equal(await hud.getByText('Transition 1→2', { exact: true }).isVisible(), true);
+          assert.equal(await hud.getByText('Total', { exact: true }).isVisible(), true);
+          assert.equal(await local.getAttribute('aria-label'), 'Transition 1→2');
+          assert.match(await local.getAttribute('title'), /^slide · /);
+          assert.equal(await chapterNav.getByRole('button', { name: '1. Start' }).getAttribute('aria-current'), 'step');
+          const nextChapter = chapterNav.getByRole('button', { name: '2. End' });
+          assert.equal(await nextChapter.getAttribute('title'), 'End');
+          assert.equal(await nextChapter.getAttribute('data-incoming'), '');
+          await nextChapter.click();
+          assert.equal(await locator.evaluate(deck => deck.current.querySelector('h2').textContent), '終点');
+          assert.equal(await hud.getByText('Section 2', { exact: true }).isVisible(), true);
+          assert.equal(await local.getAttribute('aria-label'), 'Section 2');
+          await hud.getByRole('button', { name: 'Play', exact: true }).click();
           assert.equal(await locator.evaluate(deck => deck.playing), true);
-          await toggle.click();
+          const pause = hud.getByRole('button', { name: 'Pause', exact: true });
+          assert.equal(await pause.getAttribute('title'), 'Pause');
+          await pause.click();
           assert.equal(await locator.evaluate(deck => deck.playing), false);
-          await page.locator('#seek').focus();
-          await page.locator('#seek').press('End');
-          assert.equal(await page.locator('#position').textContent(), '100%');
+          const rate = hud.getByRole('combobox', { name: 'Speed' });
+          assert.equal(await rate.evaluate(el => getComputedStyle(el).appearance), 'none');
+          await rate.selectOption('2');
+          await hud.getByRole('button', { name: 'Loop' }).click();
+          assert.deepEqual(await locator.evaluate(deck => [deck.playbackRate, deck.loop]), [2, true]);
+          const slider = hud.getByRole('slider', { name: 'Seek' });
+          await slider.focus();
+          await slider.press('End');
+          assert.equal(await progress.textContent(), '1.00');
+          assert.equal(await local.textContent(), '1.00');
         } else {
           if (sample === 'transitions') {
             await locator.locator('unroll-section').first().locator('a').focus();
@@ -1028,6 +1145,12 @@ for (const [name, engine] of Object.entries({ chromium, firefox, webkit })) {
           await locator.evaluate(deck => deck.seek(1));
         }
         assert.equal(await locator.evaluate(deck => deck.current.progress), 1, sample);
+        if (sample === 'playback') {
+          const heightWithHud = await locator.evaluate(deck => deck.clientHeight);
+          await page.locator('unroll-hud').evaluate(hud => { hud.hidden = true; });
+          assert.ok(await locator.evaluate(deck => deck.clientHeight) > heightWithHud);
+          await page.waitForFunction(() => document.querySelector('unroll-view').progress === 1, null, { timeout: 5000 });
+        }
       }
       await page.getByRole('link', { name: '外部入力' }).click();
       assert.equal(page.url(), new URL('examples/external-progress.html', root).href);
