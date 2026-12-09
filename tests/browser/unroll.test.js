@@ -895,7 +895,7 @@ for (const [name, engine] of Object.entries({ chromium, firefox, webkit })) {
         await page.goto(url);
         const ribbon = page.getByRole('link', { name: 'Fork me on GitHub' });
         assert.match(await ribbon.getAttribute('href'), /^https:\/\/github\.com\/[^/]+\/[^/]+$/);
-        assert.equal(await ribbon.locator('img').evaluate(img => img.complete ? img.naturalWidth : 0), 149);
+        assert.equal(await ribbon.getAttribute('data-ribbon'), 'Fork me on GitHub');
         const deck = page.locator('#deck');
         const hud = page.locator('unroll-hud');
         await deck.evaluate(deck => deck.ready);
@@ -934,6 +934,44 @@ for (const [name, engine] of Object.entries({ chromium, firefox, webkit })) {
         assert.equal(await deck.evaluate(deck => deck.playing), true);
         await hud.getByRole('button', { name: '一時停止', exact: true }).click();
         assert.equal(await page.locator('#log li').first().locator('b').textContent(), 'pause');
+
+        await page.locator('#chapters').getByRole('button', { name: /AIとヒトが共につくる$/ }).click();
+        const collaboration = await deck.evaluate(view => {
+          const section = view.querySelector('#collaboration');
+          const entries = [...view.children];
+          const start = entries.slice(0, entries.indexOf(section)).reduce((sum, entry) => sum + entry.duration, 0);
+          const draft = section.querySelector('.collab-draft');
+          const headlines = [...draft.querySelectorAll('.collab-headline')];
+          const position = section.querySelector('.collab-position');
+          const visible = element => getComputedStyle(element).visibility === 'visible';
+          return [0.02, 0.22, 0.42, 0.505, 0.68, 0.98, 0.505, 0.22].map(progress => {
+            view.seek((start + section.duration * progress) / view.duration);
+            const headline = headlines.find(visible);
+            const letters = headline?.querySelector('.collab-letters');
+            return {
+              instruction: [...section.querySelectorAll('.collab-steps p')].find(visible)?.textContent,
+              coordinate: position.textContent,
+              headline: letters ? [...letters.children].filter(visible).map(letter => letter.textContent).join('') : headline?.textContent,
+              offset: headline ? headline.getBoundingClientRect().top - draft.getBoundingClientRect().top : null,
+            };
+          });
+        });
+        const [initial, draft, firstLetter, typing, renamed, moved, rewoundTyping, rewoundDraft] = collaboration;
+        assert.equal(initial.instruction, 'AIへ指示「このタイミングで見出しを出して」');
+        assert.equal(initial.headline, undefined);
+        assert.equal(draft.headline, '見出し');
+        assert.equal(firstLetter.headline, 'S');
+        assert.equal(typing.headline, 'Sec');
+        assert.equal(typing.offset, draft.offset);
+        assert.equal(renamed.instruction, 'ヒトが直接修正');
+        assert.equal(renamed.headline, 'Section');
+        assert.equal(renamed.offset, draft.offset);
+        assert.equal(moved.instruction, 'AIへ指示「少し上へ」');
+        assert.equal(moved.headline, 'Section');
+        assert.ok(moved.offset < renamed.offset - 20);
+        assert.ok(collaboration.every(frame => frame.coordinate === 'Section 2 · Progress 0.40'));
+        assert.deepEqual(rewoundTyping, typing);
+        assert.deepEqual(rewoundDraft, draft);
 
         const end = await deck.evaluate(deck => {
           deck.seek(1);

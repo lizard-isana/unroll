@@ -413,6 +413,84 @@ h2 code { font-size: .82em; }
 .log li span { color: #a9adb4; }
 .log .empty { color: #7b8088; }
 
+/* Collaboration */
+.collab-slide {
+  grid-template-columns: minmax(0, .85fr) minmax(0, 1.15fr);
+  grid-template-rows: auto auto;
+  align-items: center;
+  column-gap: clamp(1.5rem, 5vw, 5rem);
+}
+.collab-slide .copy{
+  grid-column: 1/3;
+  grid-row: 1/2;
+}
+
+.collab-slide .collab-steps{
+  grid-column: 1/2;
+  grid-row: 2/3;
+}
+
+.collab-slide .collab-demo{
+  grid-column: 2/3;
+  grid-row: 2/3;
+}
+
+
+.collab-slide h2 { text-wrap: balance; }
+.collab-slide h2 span { display: inline-block; }
+.collab-steps, .collab-edit { display: grid; }
+.collab-steps > *, .collab-edit > * { grid-area: 1 / 1; min-width: 0; }
+.collab-steps p {
+  margin: 0;
+  padding-inline-start: .7rem;
+  border-inline-start: 3px solid var(--accent);
+  font-weight: 600;
+}
+.collab-position {
+  margin: 0 0 .65rem;
+  font: 600 .8rem/1.35 var(--mono);
+  color: var(--muted);
+}
+.collab-preview {
+  display: grid;
+  min-block-size: clamp(8rem, 25vh, 15rem);
+  padding: clamp(.75rem, 3vw, 2rem);
+  border: 1px solid var(--line);
+  border-radius: .6rem;
+  background: #fbf9f4;
+}
+.collab-draft {
+  --adjustment: clamp(0, calc((var(--progress, 0) - .74) / .20), 1);
+  position: relative;
+  align-items: center;
+}
+.collab-draft::before {
+  content: '';
+  position: absolute;
+  inset: 64% clamp(.75rem, 3vw, 2rem) auto;
+  border-block-start: 1px dashed var(--line);
+}
+.collab-edit {
+  animation: collab-edit 1s linear both paused;
+  animation-delay: calc(-1s * var(--adjustment));
+}
+@keyframes collab-edit { to { transform: translateY(-2rem); } }
+.collab-headline {
+  margin: 0;
+  font-size: clamp(1.25rem, 3.4vw, 2.6rem);
+  font-weight: 700;
+  line-height: 1.1;
+}
+.collab-letters { display: inline-flex; }
+.collab-word {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
 /* Finale */
 .finale-slide { align-content: center; }
 .wordmark.small { font-size: clamp(3.5rem, 11vw, 9rem); letter-spacing: -.045em; }
@@ -517,6 +595,9 @@ button:disabled, select:disabled { cursor: wait; opacity: .5; }
   .segment { color: transparent !important; }
   .log { min-height: 6rem; }
 }
+@media (max-width: 400px) {
+  .collab-slide h2 span { display: block; }
+}
 @media (max-height: 700px), (max-width: 760px) {
   .slide {
     align-content: start;
@@ -530,6 +611,25 @@ button:disabled, select:disabled { cursor: wait; opacity: .5; }
   .film { align-items: flex-start; overflow-x: hidden; }
   .card { min-height: 12rem; }
 }
+@media (max-width: 480px) {
+  .collab-slide {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: auto;
+    padding-block-start: 2rem;
+  }
+  .collab-slide > :is(.copy, .collab-steps, .collab-demo) { grid-area: auto; }
+}
+@media (max-width: 760px), (max-height: 460px) {
+  .collab-slide .copy > p:not(.label) {
+    margin-bottom: 0;
+    font-size: .85rem;
+    line-height: 1.5;
+  }
+}
+@media (max-height: 460px) {
+  .collab-slide { row-gap: .65rem; }
+  .collab-preview { min-block-size: 6.5rem; }
+}
 @media (prefers-reduced-motion: reduce) {
   #deck [data-unroll-transition], .dial, .strip { transform: none !important; }
   #deck [data-unroll-transition] { filter: none !important; }
@@ -540,6 +640,7 @@ button:disabled, select:disabled { cursor: wait; opacity: .5; }
   .stack { translate: none; }
   .stack i { transform: perspective(800px) rotateX(58deg) rotateZ(-38deg) translateZ(calc(var(--n) * 1.8rem)); }
   .morph { animation: none; border-radius: 50%; background: var(--accent); }
+  .collab-edit { animation-timing-function: steps(1, end); }
   .chapters button::before { transition: none; }
 }
 
@@ -556,6 +657,7 @@ button:disabled, select:disabled { cursor: wait; opacity: .5; }
     .slide { height: auto; padding-block: 2rem; }
     .film { display: block; }
     .strip { grid-auto-flow: row; grid-auto-columns: auto; width: auto; }
+    .collab-steps > *, .collab-edit > * { grid-area: auto; }
   </style></noscript>
 </head>
 <body>
@@ -765,6 +867,43 @@ deck.play();</code></pre>
           </div>
           <p class="console-title">イベントログ</p>
           <ol class="log" id="log" aria-live="polite"><li class="empty">再生・停止・終了がここに記録されます</li></ol>
+        </div>
+      </div>
+    </unroll-section>
+
+    <unroll-transition type="fade" duration="0.6"></unroll-transition>
+
+    <unroll-section id="collaboration" class="paper" duration="2.5" data-title="AIとヒトが共につくる">
+      <div class="slide collab-slide">
+        <div class="copy">
+          <p class="label">09 Collaboration</p>
+          <h2><span>AIとヒトが</span><span>共につくる</span></h2>
+          <p>UnrollはAIとヒトが協働して作品を作るための共通基盤として設計されています。あえてAIに緩い制限をかけることで、再現性が高くなる、指示とフィードバックが明快になる、再利用がしやすくなる、といった恩恵が得られます。</p>
+        </div>
+        <div class="collab-steps">
+          <p data-unroll-keyframe="0 0.22" data-unroll-transition="none fade">AIへ指示「このタイミングで見出しを出して」</p>
+          <p data-unroll-keyframe="0.32 0.64" data-unroll-transition="fade">ヒトが直接修正</p>
+          <p data-unroll-keyframe="0.64" data-unroll-transition="fade">AIへ指示「少し上へ」</p>
+        </div>
+        <div class="collab-demo">
+          <p class="collab-position" lang="en">Section 2 · Progress 0.40</p>
+          <div class="collab-preview collab-draft">
+            <div class="collab-edit">
+              <p class="collab-headline" data-unroll-keyframe="0.08 0.32" data-unroll-transition="fade" data-unroll-duration="0.08">見出し</p>
+              <p class="collab-headline" lang="en" data-unroll-keyframe="0.40" data-unroll-transition="none">
+                <span class="collab-word">Section</span>
+                <span class="collab-letters" aria-hidden="true">
+                  <span data-unroll-keyframe="0.40" data-unroll-transition="none">S</span>
+                  <span data-unroll-keyframe="0.44" data-unroll-transition="none">e</span>
+                  <span data-unroll-keyframe="0.48" data-unroll-transition="none">c</span>
+                  <span data-unroll-keyframe="0.52" data-unroll-transition="none">t</span>
+                  <span data-unroll-keyframe="0.56" data-unroll-transition="none">i</span>
+                  <span data-unroll-keyframe="0.60" data-unroll-transition="none">o</span>
+                  <span data-unroll-keyframe="0.64" data-unroll-transition="none">n</span>
+                </span>
+              </p>
+            </div>
+          </div>
         </div>
       </div>
     </unroll-section>

@@ -52,7 +52,7 @@ for (const [name, engine] of Object.entries({ chromium, firefox, webkit })) {
         }), 1);
         const ribbon = page.getByRole('link', { name: 'Fork me on GitHub' });
         assert.equal(await ribbon.getAttribute('href'), repositoryUrl);
-        assert.equal(await ribbon.locator('img').evaluate(img => img.complete ? img.naturalWidth : 0), 149);
+        assert.equal(await ribbon.getAttribute('data-ribbon'), 'Fork me on GitHub');
         const box = await ribbon.boundingBox();
         assert.equal(box.y, 0);
         assert.ok(Math.abs(box.x + box.width - 320) < 1);
@@ -75,7 +75,7 @@ for (const [name, engine] of Object.entries({ chromium, firefox, webkit })) {
       const chapters = page.getByRole('combobox', { name: '章へ移動' });
       for (const viewport of [{ width: 320, height: 640 }, { width: 667, height: 375 }]) {
         await page.setViewportSize(viewport);
-        for (const title of ['要素エフェクト', '区間の指定', 'イベント', '再生とシーク']) {
+        for (const title of ['要素エフェクト', '区間の指定', 'イベント', '再生とシーク', 'AIとヒトが共につくる']) {
           await chapters.selectOption({ label: title });
           const section = page.locator(`unroll-section[data-title="${title}"]`);
           assert.equal(await section.evaluate(el => el.active), true);
@@ -84,6 +84,13 @@ for (const [name, engine] of Object.entries({ chromium, firefox, webkit })) {
             page.locator('.hud-bar').boundingBox(),
           ]);
           assert.ok(heading.y >= 0 && heading.y + heading.height <= hud.y, title);
+        }
+        const demo = await page.locator('#collaboration .collab-demo').boundingBox();
+        const hud = await page.locator('.hud-bar').boundingBox();
+        assert.ok(demo.y >= 0 && demo.y + demo.height <= hud.y);
+        if (viewport.width <= 480) {
+          const steps = await page.locator('#collaboration .collab-steps').boundingBox();
+          assert.ok(steps.x === demo.x && steps.y + steps.height <= demo.y);
         }
       }
       await chapters.selectOption({ label: '区間の指定' });

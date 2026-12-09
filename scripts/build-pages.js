@@ -6,7 +6,7 @@ const repository = process.env.GITHUB_REPOSITORY ?? 'lizard-isana/unroll';
 if (!/^[\w.-]+\/[\w.-]+$/.test(repository)) throw new Error('Expected a GitHub repository');
 
 const tour = await readFile(new URL('examples/tour.html', root), 'utf8');
-const ribbon = /(<a class="github-ribbon" href=")https:\/\/github\.com\/[^"]+/;
+const ribbon = /(<a class="github-fork-ribbon" href=")https:\/\/github\.com\/[^"]+/;
 if (!ribbon.test(tour)) throw new Error('Expected a GitHub ribbon in examples/tour.html');
 const page = tour.replace(ribbon, (_, start) => start + 'https://github.com/' + repository);
 
