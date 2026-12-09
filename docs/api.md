@@ -1,19 +1,27 @@
 # Unroll API
 
-配布用の `unroll.js` を通常の script で読み込むか、ブラウザで `src/index.js` を ES Module として読み込むと、`unroll-view`、`unroll-section`、`unroll-transition` が登録されます。対応する公開クラスは `UnrollViewElement`、`UnrollSectionElement`、`UnrollTransitionElement` です。
+配布用の `unroll.js` を通常の `<script>` で読み込むか、ブラウザで `src/index.js` を ES Module として読み込むと、`unroll-view`、`unroll-section`、`unroll-transition` が登録されます。
+
+ES Module では `UnrollViewElement`、`UnrollSectionElement`、`UnrollTransitionElement` を名前付きでインポートできます。通常の `<script>` で配布版を読み込んだ場合は、登録後に `customElements.get('unroll-view')` などで対応するクラスを取得できます。
 
 ## マークアップ
 
 | 要素 | 属性 | 値 |
 | --- | --- | --- |
 | `unroll-view` | `data-progress` | 任意。指定中は全体進行率を属性から与える |
-| `unroll-section` | `duration` | 有限の正数。既定値 1 |
-| `unroll-transition` | `duration` | 有限の非負数。既定値 1、0 は瞬時 |
+| `unroll-section` | `duration` | 単位を付けない有限の正数。既定値 1 |
+| `unroll-transition` | `duration` | 単位を付けない有限の非負数。既定値 1、0 は瞬時 |
 | `unroll-transition` | `type` | `fade`（既定）、`slide`、`slide-up`、`slide-down`、`slide-left`、`slide-right`、`scale-in`、`scale-out`、`blur` |
 
-トランジションは二つのセクションの間に置きます。隣接するセクションは瞬時に切り替わります。操作可能なルートの既定の高さは `100dvh` で、寸法は外部 CSS で指定できます。既定の背景色は `--unroll-background`（既定 `#fff`）で指定できます。
+`unroll-view` の直下には `unroll-section` と `unroll-transition` を並べます。セクションは一つ以上必要で、先頭と末尾に置きます。トランジションの直前と直後にはセクションが必要です。隣接するセクションは境界で瞬時に切り替わります。本文や操作要素はセクション内に置きます。直下の空白とコメントは無視され、`unroll-view` の入れ子は検証エラーになります。
 
-計測が済むまで、およびマークアップ検証に失敗した場合、セクションは通常の文書の流れに並びます。`ready` が解決した後は、表示中かつ active なセクションの内容にポインター操作が届きます。セクションが領域を超える場合は、作者が高さや本文の内部スクロールを指定します。[長文の作例](../examples/reading.html)
+区間の構造、`duration`、`type`、要素エフェクトの指定は、接続後の初期化時に読み取ります。初期化後にこれらを変更した場合は、ビューを切断して再接続すると再検証されます。`data-progress` は実行中にも更新できます。 [属性から進行を指定する](#属性から進行を指定する)
+
+### 表示とレイアウト
+
+通常の進行入力は `unroll-view` 内の縦スクロールです。操作可能なルートの既定の高さは `100dvh` で、寸法は外部 CSS で指定できます。セクションの背景色は `--unroll-background`（既定 `#fff`）で指定できます。
+
+計測が済むまで、およびマークアップ検証に失敗した場合、セクションは通常の文書の流れに並びます。`ready` が解決した後は、表示中かつ active なセクションの内容にポインター操作が届きます。トランジション中は前後のセクションが操作対象から外れます。セクションの内容が表示領域を超える場合は、ビューの高さを調整したり、本文の内部スクロールを設けたりできます。 [長文の作例](../examples/reading.html)
 
 既定では、セクション内の要素の `z-index` と `mix-blend-mode` は、そのセクションを範囲として描画します。負の `z-index` の要素はセクション自身の背景より手前に描かれます。セクションの表示レイヤーに適用する `isolation` は、`--unroll-isolation` で変更できます。値は `isolate`（既定）または `auto` です。
 
@@ -38,6 +46,8 @@ unroll-section.shared-stacking {
 `fade` と方向付きの `slide-*`、`scale-*`、`blur` では、前の画面がその場に残り、次の画面が手前に重なります。切り替え中は前のセクションの `progress` が `1`、次のセクションは `0` です。瞬時に切り替えるには `duration="0"` を指定するか、`unroll-transition` を省略します。 [切り替えの作例](../examples/transitions.html)
 
 ### 要素エフェクト
+
+組み込みの要素エフェクトはセクション内の HTML 要素に適用されます。インライン SVG 全体に出現・消失を付ける場合は、SVG を囲む HTML 要素に属性を指定できます。
 
 | 属性 | 値 |
 | --- | --- |
@@ -71,7 +81,9 @@ unroll-section.shared-stacking {
 
 ### 属性から進行を指定する
 
-`<unroll-view data-progress="0.4">` はタイムライン全体の 40% を表示します。属性指定中はデッキ内の進行用スクロール領域が畳まれ、`deck.setAttribute('data-progress', '0.65')` や `seek(0.65)` で表示を同期更新できます。値は 0〜1 にクランプします。空文字や不正値は直前の有効位置を保ち、初回から不正なら 0 を使います。
+`<unroll-view data-progress="0.4">` はタイムライン全体の 40% を表示します。属性指定中はデッキ内の進行用スクロール領域が畳まれ、`deck.setAttribute('data-progress', '0.65')` や `seek(0.65)` で表示を同期更新できます。有限の数値は 0〜1 にクランプします。
+
+空文字や不正値では直前の有効な進行率を保ちます。スクロール入力から空文字や不正値で切り替えた場合も、直前のスクロールに対応する進行率を引き継ぎます。保持する位置がない場合は 0 から始まります。
 
 再生中に属性を付けると `pause` が発火します。属性指定中は `play()` が `InvalidStateError` を投げます。属性を外すと、最後の進行率に対応する実スクロール位置から操作できます。
 
@@ -103,7 +115,9 @@ unroll-section.shared-stacking {
 
 ## unroll-hud
 
-`unroll-hud.js` を通常の script で読み込むか、`src/hud.js` を ES Module として読み込むと、任意の操作用要素 `unroll-hud` が登録されます。クラス名は `UnrollHudElement` です。属性 `for` に、同じ文書または同じ Shadow Root 内の `unroll-view` の一意な ID を指定します。ビューの準備ができると操作を始められます。`data-progress` 指定中は、準備済みのビューのシーク、章移動、進捗表示を使えます。
+`unroll-hud.js` を通常の `<script>` で読み込むか、`src/hud.js` を ES Module として読み込むと、任意の操作用要素 `unroll-hud` が登録されます。ES Module では `UnrollHudElement` を名前付きでインポートでき、通常の `<script>` で配布版を読み込んだ場合は登録後に `customElements.get('unroll-hud')` でクラスを取得できます。
+
+属性 `for` に、同じ文書または同じ Shadow Root 内の `unroll-view` の一意な ID を指定します。ビューの準備ができると操作を始められます。`data-progress` 指定中は、準備済みのビューのシーク、章移動、進捗表示を使えます。
 
 標準の HUD は再生・一時停止とループをアイコンで示し、ドットで章を移動します。章名のツールチップと読み上げ名には、`data-title`、`aria-label`、最初の見出しの順で利用できる名前を使います。進捗は `Section 1` のような章番号付きの表示と `Total` に分け、0〜1 の値を小数第2位まで表示します。章間では `Transition 1→2` のように前後の章番号を示します。ツールチップで元の値と遷移の種類を確認できます。
 
@@ -115,9 +129,10 @@ unroll-section.shared-stacking {
 
 標準のバーは、`--unroll-hud-background`（既定は透明）、`--unroll-hud-color`（既定は継承）、`--unroll-hud-accent`（既定はグレーの `#757575`）、`--unroll-hud-gap` で調整できます。`::part()` で指定できる部品名は `toolbar`、`play`、`seek-field`、`seek`、`readouts`、`progress`、`section-progress`、`chapters`、`chapter`、`transport`、`rate`、`loop` です。HUD 自身の `--unroll-hud-progress` は、対象ビューの全体進行率を 0〜1 で表します。
 
-ビューと HUD を同じ親に入れ、親に確定した高さを与えると、HUD の実際の高さを Grid の `auto` 行に任せられます。以下の例では、HUD を隠すか外すとビューが親の高さを使います。
+ビューと HUD を同じ親 `.unroll-player` に入れ、親に確定した高さを与えると、HUD の実際の高さを Grid の `auto` 行に任せられます。以下の例ではページの余白を省いて画面全体を使い、HUD を隠すか外すとビューが親の高さを使います。
 
 ```css
+body { margin: 0; }
 .unroll-player { height: 100dvh; }
 .unroll-player > unroll-view { height: 100%; box-sizing: border-box; }
 .unroll-player:has(> unroll-hud:defined:not([hidden])) {
@@ -133,7 +148,7 @@ unroll-section.shared-stacking {
 | 値 | 要素と動作 |
 | --- | --- |
 | `play` | `button`。再生と一時停止を切り替え、再生中は `data-playing` が付きます。読み上げ名は `data-play-label` / `data-pause-label` で指定できます |
-| `seek` | `input type="range"`。範囲は `min="0" max="1"` |
+| `seek` | `input type="range"`。範囲は `min="0" max="1"`。中間位置にシークできるように、例えば `step="0.001"` を指定 |
 | `progress` | `output`。全体の進捗値（0〜1） |
 | `section-progress` | `output`。現在の章またはトランジションの進捗値（0〜1） |
 | `rate` | `select`。選択肢の値に正の数値を指定 |

@@ -1,7 +1,7 @@
 # Unroll
 スクロールを、タイムラインに。
 
-Unrollはスクロールでシーケンスを制御するスクロールアニメーションライブラリです。
+Unroll は、スクロールに合わせて HTML コンテンツの表示を変えるライブラリです。デッキ内のスクロールで進めたり、`data-progress` 属性でページのスクロールやスライダーなど外部の入力に連動させたりできます。
 外部依存なし、ビルドツール不要で、ライブラリを読み込むだけで動作します。
 
 - [機能紹介](https://lizard-isana.github.io/unroll/) 
@@ -166,7 +166,7 @@ deck.play();
 
 ## 再生コントロール
 
-画面に再生コントロールを表示するには、`unroll-hud.js` も読み込み、対象の `unroll-view` の ID を `for` に指定します。
+画面に再生コントロールを表示するには、`unroll.js` に加えて配布用の `unroll-hud.js` を HTML と同じフォルダーに置いて読み込みます。`for` には対象の `unroll-view` の ID を指定します。 [配布用 unroll-hud.js](dist/unroll-hud.js)
 
 ```html
 <script src="unroll.js" defer></script>
@@ -178,7 +178,9 @@ deck.play();
 <unroll-hud for="presentation"></unroll-hud>
 ```
 
-標準の HUD で再生、一時停止、シーク、章移動、速度、ループを操作できます。`Section` と `Total` に、現在の区間と全体の進捗を 0〜1 で表示します。背景は既定で透明です。ページの CSS で見た目や配置を変えられます。 [HUD の API と配置例](docs/api.md#unroll-hud)
+この例では、既定の高さが `100dvh` のビューの下に HUD が並びます。一画面に収める場合は、ビューと HUD を同じ親に置き、Grid で高さを配分できます。 [ビューと HUD の配置例](docs/api.md#見た目と配置)
+
+標準の HUD で再生、一時停止、シーク、章移動、速度、ループを操作できます。現在の区間と全体の進捗を 0〜1 で表示し、幅が狭いときはシークバーを隠します。ページの CSS で見た目や配置を変えられます。 [HUD の API](docs/api.md#unroll-hud)
 
 ## サンプル
 
@@ -212,12 +214,12 @@ npm run test:pages
 
 `npm run build:pages` は、機能紹介を `build/pages/index.html` として生成します。
 
-MVP は縦方向の独立したスクロール領域と静的なマークアップを対象とします。外部入力はデッキのスクロール入力から切り替えて使用します。接続中のタイムラインやエフェクト指定の変更は、動的に再構築されません。トランジション中は前後のセクションが操作対象から外れます。
+ブラウザの自動テストには Playwright の Chromium・Firefox・WebKit を使います。iOS Safari 実機でのタッチ操作、画面回転、アドレスバーの伸縮は今後の検証項目です。 [検証課題](ai/BACKLOG.md)
 
 公開属性、Promise の寿命、イベント順の詳細は [API リファレンス](docs/api.md) を参照してください。開発の入口は [AGENT.md](AGENT.md) です。
 
 ## ライセンスと再配布
 
-Unroll 本体、HUD、ドキュメント、サンプルの HTML・CSS・JavaScript は MIT ライセンスです。商用利用や改変、再配布ができます。複製物やコードの実質的な部分を配布する場合は、著作権表示と許諾文を同梱してください。配布用 JavaScript と基本デモ・機能ツアーの単体 HTML には、ライセンス全文が含まれています。 [LICENSE](LICENSE)
+Unroll 本体、HUD、ドキュメント、このリポジトリで制作したサンプルの HTML・CSS・JavaScript は MIT ライセンスです。商用利用や改変、再配布ができます。複製物やコードの実質的な部分を配布する場合は、著作権表示と許諾文を同梱してください。配布用 JavaScript と基本デモ・機能ツアーの単体 HTML には、Unroll のライセンス全文が含まれています。 [LICENSE](LICENSE)
 
-機能紹介のリボンには GitHub 公式の配布画像を使用しています。 [GitHub Ribbons](https://github.blog/news-insights/github-ribbons/)
+機能ツアーのリボンには、Simon Whitaker の `github-fork-ribbon-css` 0.2.3 を使用しています。 [リボンのソース](https://github.com/simonwhitaker/github-fork-ribbon-css) · [リボンの MIT ライセンス](https://github.com/simonwhitaker/github-fork-ribbon-css/blob/gh-pages/LICENSE)
