@@ -944,7 +944,7 @@ for (const [name, engine] of Object.entries({ chromium, firefox, webkit })) {
           const headlines = [...draft.querySelectorAll('.collab-headline')];
           const position = section.querySelector('.collab-position');
           const visible = element => getComputedStyle(element).visibility === 'visible';
-          return [0.02, 0.22, 0.42, 0.505, 0.68, 0.98, 0.505, 0.22].map(progress => {
+          return [0.02, 0.22, 0.42, 0.505, 0.68, 0.78, 0.98, 0.78, 0.505, 0.22].map(progress => {
             view.seek((start + section.duration * progress) / view.duration);
             const headline = headlines.find(visible);
             const letters = headline?.querySelector('.collab-letters');
@@ -956,7 +956,7 @@ for (const [name, engine] of Object.entries({ chromium, firefox, webkit })) {
             };
           });
         });
-        const [initial, draft, firstLetter, typing, renamed, moved, rewoundTyping, rewoundDraft] = collaboration;
+        const [initial, draft, firstLetter, typing, renamed, waiting, moved, rewoundWaiting, rewoundTyping, rewoundDraft] = collaboration;
         assert.equal(initial.instruction, 'AIへ指示「このタイミングで見出しを出して」');
         assert.equal(initial.headline, undefined);
         assert.equal(draft.headline, '見出し');
@@ -966,10 +966,14 @@ for (const [name, engine] of Object.entries({ chromium, firefox, webkit })) {
         assert.equal(renamed.instruction, 'ヒトが直接修正');
         assert.equal(renamed.headline, 'Section');
         assert.equal(renamed.offset, draft.offset);
+        assert.equal(waiting.instruction, 'AIへ指示「少し上へ」');
+        assert.equal(waiting.headline, 'Section');
+        assert.equal(waiting.offset, renamed.offset);
         assert.equal(moved.instruction, 'AIへ指示「少し上へ」');
         assert.equal(moved.headline, 'Section');
         assert.ok(moved.offset < renamed.offset - 20);
         assert.ok(collaboration.every(frame => frame.coordinate === 'Section 2 · Progress 0.40'));
+        assert.deepEqual(rewoundWaiting, waiting);
         assert.deepEqual(rewoundTyping, typing);
         assert.deepEqual(rewoundDraft, draft);
 

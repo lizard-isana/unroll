@@ -460,7 +460,7 @@ h2 code { font-size: .82em; }
   background: #fbf9f4;
 }
 .collab-draft {
-  --adjustment: clamp(0, calc((var(--progress, 0) - .74) / .20), 1);
+  --adjustment: clamp(0, calc((var(--progress, 0) - .82) / .14), 1);
   position: relative;
   align-items: center;
 }
@@ -620,11 +620,12 @@ button:disabled, select:disabled { cursor: wait; opacity: .5; }
   .collab-slide > :is(.copy, .collab-steps, .collab-demo) { grid-area: auto; }
 }
 @media (max-width: 760px), (max-height: 460px) {
-  .collab-slide .copy > p:not(.label) {
-    margin-bottom: 0;
+  .copy > p:not(.label) {
+    margin-bottom: .5em;
     font-size: .85rem;
     line-height: 1.5;
   }
+  .copy > p:last-child:not(.label) { margin-bottom: 0; }
 }
 @media (max-height: 460px) {
   .collab-slide { row-gap: .65rem; }
