@@ -1,5 +1,5 @@
 <!doctype html>
-<!-- Self-contained Unroll front page. Refresh the embedded bundles with npm run build:standalone. -->
+<!-- Self-contained Unroll tour. Find the timeline at #deck, followed by its HUD and tour script. -->
 <html lang="ja">
 <head>
   <meta charset="utf-8">
@@ -7,6 +7,7 @@
   <meta name="theme-color" content="#f3f0e8">
   <title>Unroll — スクロールを、タイムラインに。</title>
   <link rel="icon" href="data:,">
+  <!-- Tour styles and initial layout. -->
   <style>
 @property --pct {
   syntax: '<integer>';
@@ -662,9 +663,10 @@ button:disabled, select:disabled { cursor: wait; opacity: .5; }
   </style></noscript>
 </head>
 <body>
+  <!-- Tour content and timing in playback order. -->
   <unroll-view id="deck" aria-label="Unroll の機能ツアー。スクロールまたは矢印キーで進む">
 
-    <unroll-section class="paper" data-title="はじめに">
+    <unroll-section id="intro" class="paper" data-title="はじめに">
       <div class="slide title-slide">
         <div class="roll" aria-hidden="true"><div class="sheet"></div><div class="roll-end"></div></div>
         <p class="eyebrow">Unroll — Feature Tour</p>
@@ -676,9 +678,9 @@ button:disabled, select:disabled { cursor: wait; opacity: .5; }
       </div>
     </unroll-section>
 
-    <unroll-transition type="fade" duration="0.6"></unroll-transition>
+    <unroll-transition id="intro-to-timeline" type="fade" duration="0.6"></unroll-transition>
 
-    <unroll-section class="ink" duration="2.5" data-title="タイムライン">
+    <unroll-section id="timeline-section" class="ink" duration="2.5" data-title="タイムライン">
       <div class="slide split">
         <div class="copy">
           <p class="label">02 Timeline</p>
@@ -700,9 +702,9 @@ button:disabled, select:disabled { cursor: wait; opacity: .5; }
       </div>
     </unroll-section>
 
-    <unroll-transition type="fade" duration="0.6"></unroll-transition>
+    <unroll-transition id="timeline-to-effects" type="fade" duration="0.6"></unroll-transition>
 
-    <unroll-section class="ink" duration="3" data-title="要素エフェクト">
+    <unroll-section id="element-effects" class="ink" duration="3" data-title="要素エフェクト">
       <div class="slide split">
         <div class="copy">
           <p class="label">03 Effects</p>
@@ -728,7 +730,7 @@ button:disabled, select:disabled { cursor: wait; opacity: .5; }
       </div>
     </unroll-section>
 
-    <unroll-transition type="slide-up" duration="0.8"></unroll-transition>
+    <unroll-transition id="effects-to-keyframes" type="slide-up" duration="0.8"></unroll-transition>
 
     <unroll-section id="keyframes-section" class="paper" duration="3" data-title="区間の指定">
       <div class="slide">
@@ -764,7 +766,7 @@ button:disabled, select:disabled { cursor: wait; opacity: .5; }
     </unroll-section>
 
 
-    <unroll-section class="paper" duration="2.5" data-title="CSS 変数">
+    <unroll-section id="css-progress" class="paper" duration="2.5" data-title="CSS 変数">
       <div class="slide split">
         <div class="copy">
           <p class="label">05 CSS</p>
@@ -783,7 +785,7 @@ button:disabled, select:disabled { cursor: wait; opacity: .5; }
       </div>
     </unroll-section>
 
-    <unroll-transition type="slide" duration="0.7"></unroll-transition>
+    <unroll-transition id="css-progress-to-events" type="slide" duration="0.7"></unroll-transition>
 
     <unroll-section class="ink" duration="3" data-title="イベント" id="events-section">
       <div class="slide split">
@@ -804,9 +806,9 @@ button:disabled, select:disabled { cursor: wait; opacity: .5; }
       </div>
     </unroll-section>
 
-    <unroll-transition type="fade" duration="0.6"></unroll-transition>
+    <unroll-transition id="events-to-filmstrip" type="fade" duration="0.6"></unroll-transition>
 
-    <unroll-section class="paper filmstrip-section" duration="4" data-title="組み合わせ">
+    <unroll-section id="filmstrip-section" class="paper filmstrip-section" duration="4" data-title="組み合わせ">
       <div class="slide film">
         <ol class="strip">
           <li class="card intro" style="--i:0">
@@ -847,9 +849,9 @@ button:disabled, select:disabled { cursor: wait; opacity: .5; }
       </div>
     </unroll-section>
 
-    <unroll-transition type="slide" duration="0.8"></unroll-transition>
+    <unroll-transition id="filmstrip-to-playback" type="slide" duration="0.8"></unroll-transition>
 
-    <unroll-section class="ink" duration="2" data-title="再生とシーク">
+    <unroll-section id="playback-section" class="ink" duration="2" data-title="再生とシーク">
       <div class="slide split">
         <div class="copy">
           <p class="label">08 Playback</p>
@@ -872,7 +874,7 @@ deck.play();</code></pre>
       </div>
     </unroll-section>
 
-    <unroll-transition type="fade" duration="0.6"></unroll-transition>
+    <unroll-transition id="playback-to-collaboration" type="fade" duration="0.6"></unroll-transition>
 
     <unroll-section id="collaboration" class="paper" duration="2.5" data-title="AIとヒトが共につくる">
       <div class="slide collab-slide">
@@ -909,9 +911,9 @@ deck.play();</code></pre>
       </div>
     </unroll-section>
 
-    <unroll-transition type="fade" duration="0.6"></unroll-transition>
+    <unroll-transition id="collaboration-to-finale" type="fade" duration="0.6"></unroll-transition>
 
-    <unroll-section class="finale" duration="1.5" data-title="おわりに">
+    <unroll-section id="finale" class="finale" duration="1.5" data-title="おわりに">
       <div class="slide finale-slide">
         <h2 class="wordmark small" lang="en">Beyond Slides</h2>
         <p class="lead"><span class="box">Section</span> <span class="box">Transition</span> <span class="box">Duration</span> <span class="box">Progress</span></p>
@@ -927,8 +929,8 @@ deck.play();</code></pre>
 
   <!-- Official asset from https://github.blog/news-insights/github-ribbons/ -->
   <a class="github-fork-ribbon" href="https://github.com/lizard-isana/unroll" data-ribbon="Fork me on GitHub" title="Fork me on GitHub"></a>
-  </a>
 
+  <!-- Tour controls connected to #deck. -->
   <unroll-hud for="deck">
     <div class="hud-progress" slot="controls" aria-hidden="true"><i></i></div>
     <div class="hud-bar" slot="controls">
@@ -947,13 +949,214 @@ deck.play();</code></pre>
       </div>
     </div>
   </unroll-hud>
+
+  <!-- Tour behavior: chapter navigation, progress displays, and Canvas drawing. -->
   <script>
-    if (matchMedia('(prefers-reduced-motion: reduce)').matches) {
-      for (const transition of document.querySelectorAll('unroll-transition[type]:not([type="fade"])')) {
-        transition.setAttribute('type', 'fade');
-      }
+(async () => {
+  'use strict';
+
+  const deck = document.querySelector('#deck');
+
+  // Apply the reduced-motion transition types before Unroll reads the timeline.
+  if (matchMedia('(prefers-reduced-motion: reduce)').matches) {
+    for (const transition of deck.querySelectorAll('unroll-transition[type]:not([type="fade"])')) {
+      transition.setAttribute('type', 'fade');
     }
+  }
+
+  const root = document.documentElement;
+  const intervals = [...deck.children];
+  const sections = intervals.filter(element => element.localName === 'unroll-section');
+  const timeline = document.querySelector('#timeline');
+  const chapterNav = document.querySelector('#chapters');
+  const chapterSelect = document.querySelector('#chapter-select');
+  const nowIndex = document.querySelector('#now-index');
+  const nowTitle = document.querySelector('#now-title');
+  const nowDetail = document.querySelector('#now-detail');
+  const log = document.querySelector('#log');
+  const pad = n => String(n).padStart(2, '0');
+  const typeOf = transition => transition.getAttribute('type') ?? 'fade';
+  let readingPane;
+
+  // The standalone bundles below register the elements during HTML parsing.
+  await customElements.whenDefined('unroll-view');
+  deck.playbackRate = 0.5;
+  await deck.ready;
+
+  // The timeline figure and the chapter buttons are both derived from the deck's own intervals.
+  const segments = new Map();
+  for (const element of intervals) {
+    const segment = document.createElement('div');
+    const isSection = element.localName === 'unroll-section';
+    segment.className = isSection ? 'segment' : 'segment transition';
+    segment.style.flexGrow = element.duration;
+    segment.textContent = isSection ? pad(sections.indexOf(element) + 1) : typeOf(element);
+    timeline.append(segment);
+    segments.set(element, segment);
+  }
+
+  const chapterButtons = sections.map((section, index) => {
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.setAttribute('aria-label', `${pad(index + 1)} ${section.dataset.title}`);
+    button.title = section.dataset.title;
+    button.addEventListener('click', () => goToChapter(index));
+    chapterNav.append(button);
+    chapterSelect.add(new Option(section.dataset.title, index));
+    return button;
+  });
+
+  function goToChapter(index) {
+    const section = sections[index];
+    deck.pause();
+    let start = 0;
+    for (const element of intervals) {
+      if (element === section) break;
+      start += element.duration;
+    }
+    // A fraction of the chapter keeps the seek on its side of a pixel-rounded boundary.
+    deck.seek(index ? (start + section.duration * 0.005) / deck.duration : 0);
+  }
+
+  function updateReadingPane() {
+    if (!readingPane) return;
+    if (getComputedStyle(readingPane).overflowY === 'auto' && readingPane.scrollHeight > readingPane.clientHeight + 1) {
+      readingPane.tabIndex = 0;
+    } else {
+      readingPane.removeAttribute('tabindex');
+    }
+  }
+
+  function updateRoot() {
+    const { current, progress } = deck;
+    if (!current) return;
+    root.style.setProperty('--deck-progress', progress);
+    for (const [element, segment] of segments) segment.toggleAttribute('data-current', element === current);
+
+    const isSection = current.localName === 'unroll-section';
+    const index = isSection ? sections.indexOf(current) : sections.indexOf(current.nextElementSibling);
+    const chapter = isSection ? index : index - 1;
+    chapterButtons.forEach((button, i) => {
+      if (i === chapter) button.setAttribute('aria-current', 'step');
+      else button.removeAttribute('aria-current');
+    });
+    chapterSelect.value = chapter;
+    const pane = isSection ? current.querySelector('.slide') : null;
+    if (pane !== readingPane) {
+      readingPane?.removeAttribute('tabindex');
+      readingPane = pane;
+      updateReadingPane();
+    }
+    nowIndex.textContent = pad(index + 1);
+    nowTitle.textContent = isSection ? sections[index].dataset.title : `→ ${sections[index].dataset.title}`;
+    nowDetail.textContent = isSection
+      ? `section ${current.progress.toFixed(2)} · total ${progress.toFixed(2)}`
+      : `${typeOf(current)} transition ${current.progress.toFixed(2)} · total ${progress.toFixed(2)}`;
+  }
+
+  // Events chapter: a canvas drawn only from the section's progress.
+  const eventsSection = document.querySelector('#events-section');
+  const canvas = document.querySelector('#harmonograph');
+  const context = canvas.getContext('2d');
+  const readouts = {
+    progress: document.querySelector('#event-progress'),
+    active: document.querySelector('#event-active'),
+    visible: document.querySelector('#event-visible'),
+    position: document.querySelector('#event-position'),
+  };
+  const steps = 1800;
+  const length = 150;
+  const curve = Array.from({ length: steps + 1 }, (_, i) => {
+    const t = (i / steps) * length;
+    const decay = Math.exp(-0.012 * t);
+    return [
+      (Math.sin(2.01 * t) * 0.62 + Math.sin(3 * t + 1.2) * 0.33) * decay,
+      (Math.sin(3.02 * t + 0.4) * 0.6 + Math.sin(2 * t + 2.1) * 0.35) * decay,
+    ];
+  });
+
+  function drawCurve() {
+    const size = canvas.clientWidth;
+    if (!size) return;
+    const ratio = devicePixelRatio || 1;
+    if (canvas.width !== Math.round(size * ratio)) {
+      canvas.width = canvas.height = Math.round(size * ratio);
+    }
+    const end = Math.round(eventsSection.progress * steps);
+    const scale = size * 0.46;
+    context.setTransform(ratio, 0, 0, ratio, (size * ratio) / 2, (size * ratio) / 2);
+    context.clearRect(-size / 2, -size / 2, size, size);
+    context.lineWidth = 1;
+    context.strokeStyle = '#3a3e46';
+    context.beginPath();
+    context.arc(0, 0, scale, 0, Math.PI * 2);
+    context.moveTo(-scale, 0);
+    context.lineTo(scale, 0);
+    context.moveTo(0, -scale);
+    context.lineTo(0, scale);
+    context.stroke();
+    if (!end) return;
+    context.lineWidth = 1.25;
+    context.strokeStyle = '#f3f0e8bb';
+    context.beginPath();
+    for (let i = 0; i <= end; i++) {
+      const [x, y] = curve[i];
+      if (i) context.lineTo(x * scale, y * scale);
+      else context.moveTo(x * scale, y * scale);
+    }
+    context.stroke();
+    const [x, y] = curve[end];
+    context.fillStyle = '#e8492c';
+    context.beginPath();
+    context.arc(x * scale, y * scale, 5, 0, Math.PI * 2);
+    context.fill();
+  }
+
+  eventsSection.addEventListener('progresschange', ({ detail }) => {
+    readouts.progress.textContent = detail.progress.toFixed(3);
+    readouts.active.textContent = detail.active;
+    readouts.visible.textContent = detail.visible;
+    drawCurve();
+  });
+  new ResizeObserver(drawCurve).observe(canvas);
+
+  function record(type) {
+    log.querySelector('.empty')?.remove();
+    const item = document.createElement('li');
+    const name = document.createElement('b');
+    const detail = document.createElement('span');
+    name.textContent = type;
+    detail.textContent = `progress ${deck.progress.toFixed(3)}`;
+    item.append(name, detail);
+    log.prepend(item);
+    while (log.children.length > 6) log.lastElementChild.remove();
+  }
+
+  deck.addEventListener('progresschange', () => {
+    updateRoot();
+    readouts.position.textContent = deck.position.toFixed(2);
+  });
+  for (const type of ['play', 'pause', 'ended']) {
+    deck.addEventListener(type, () => record(type));
+  }
+
+  chapterSelect.addEventListener('change', () => goToChapter(Number(chapterSelect.value)));
+  new ResizeObserver(updateReadingPane).observe(deck);
+  document.querySelector('#replay').addEventListener('click', () => {
+    deck.seek(0);
+    deck.play();
+  });
+  document.querySelector('#jump').addEventListener('click', () => goToChapter(sections.indexOf(document.querySelector('#keyframes-section'))));
+
+  chapterSelect.disabled = false;
+  updateRoot();
+  drawCurve();
+  readouts.position.textContent = deck.position.toFixed(2);
+  deck.focus({ preventScroll: true });
+})();
   </script>
+
+  <!-- Embedded distribution files. Refresh with npm run build:standalone. -->
   <script id="unroll-runtime">
 /*!
 MIT License
@@ -1725,9 +1928,6 @@ SOFTWARE.
   }
 })();
   </script>
-  <script>
-    document.querySelector('#deck').playbackRate = 0.5;
-  </script>
   <script id="unroll-hud-runtime">
 /*!
 MIT License
@@ -2089,199 +2289,6 @@ SOFTWARE.
     }
   };
   if (!customElements.get("unroll-hud")) customElements.define("unroll-hud", UnrollHudElement);
-})();
-  </script>
-  <script>
-(async () => {
-  'use strict';
-
-  const deck = document.querySelector('#deck');
-  const root = document.documentElement;
-  const intervals = [...deck.children];
-  const sections = intervals.filter(element => element.localName === 'unroll-section');
-  const timeline = document.querySelector('#timeline');
-  const chapterNav = document.querySelector('#chapters');
-  const chapterSelect = document.querySelector('#chapter-select');
-  const nowIndex = document.querySelector('#now-index');
-  const nowTitle = document.querySelector('#now-title');
-  const nowDetail = document.querySelector('#now-detail');
-  const log = document.querySelector('#log');
-  const pad = n => String(n).padStart(2, '0');
-  const typeOf = transition => transition.getAttribute('type') ?? 'fade';
-  let readingPane;
-
-  await deck.ready;
-
-  // The timeline figure and the chapter buttons are both derived from the deck's own intervals.
-  const segments = new Map();
-  for (const element of intervals) {
-    const segment = document.createElement('div');
-    const isSection = element.localName === 'unroll-section';
-    segment.className = isSection ? 'segment' : 'segment transition';
-    segment.style.flexGrow = element.duration;
-    segment.textContent = isSection ? pad(sections.indexOf(element) + 1) : typeOf(element);
-    timeline.append(segment);
-    segments.set(element, segment);
-  }
-
-  const chapterButtons = sections.map((section, index) => {
-    const button = document.createElement('button');
-    button.type = 'button';
-    button.setAttribute('aria-label', `${pad(index + 1)} ${section.dataset.title}`);
-    button.title = section.dataset.title;
-    button.addEventListener('click', () => goToChapter(index));
-    chapterNav.append(button);
-    chapterSelect.add(new Option(section.dataset.title, index));
-    return button;
-  });
-
-  function goToChapter(index) {
-    const section = sections[index];
-    deck.pause();
-    let start = 0;
-    for (const element of intervals) {
-      if (element === section) break;
-      start += element.duration;
-    }
-    // A fraction of the chapter keeps the seek on its side of a pixel-rounded boundary.
-    deck.seek(index ? (start + section.duration * 0.005) / deck.duration : 0);
-  }
-
-  function updateReadingPane() {
-    if (!readingPane) return;
-    if (getComputedStyle(readingPane).overflowY === 'auto' && readingPane.scrollHeight > readingPane.clientHeight + 1) {
-      readingPane.tabIndex = 0;
-    } else {
-      readingPane.removeAttribute('tabindex');
-    }
-  }
-
-  function updateRoot() {
-    const { current, progress } = deck;
-    if (!current) return;
-    root.style.setProperty('--deck-progress', progress);
-    for (const [element, segment] of segments) segment.toggleAttribute('data-current', element === current);
-
-    const isSection = current.localName === 'unroll-section';
-    const index = isSection ? sections.indexOf(current) : sections.indexOf(current.nextElementSibling);
-    const chapter = isSection ? index : index - 1;
-    chapterButtons.forEach((button, i) => {
-      if (i === chapter) button.setAttribute('aria-current', 'step');
-      else button.removeAttribute('aria-current');
-    });
-    chapterSelect.value = chapter;
-    const pane = isSection ? current.querySelector('.slide') : null;
-    if (pane !== readingPane) {
-      readingPane?.removeAttribute('tabindex');
-      readingPane = pane;
-      updateReadingPane();
-    }
-    nowIndex.textContent = pad(index + 1);
-    nowTitle.textContent = isSection ? sections[index].dataset.title : `→ ${sections[index].dataset.title}`;
-    nowDetail.textContent = isSection
-      ? `section ${current.progress.toFixed(2)} · total ${progress.toFixed(2)}`
-      : `${typeOf(current)} transition ${current.progress.toFixed(2)} · total ${progress.toFixed(2)}`;
-  }
-
-  // Events chapter: a canvas drawn only from the section's progress.
-  const eventsSection = document.querySelector('#events-section');
-  const canvas = document.querySelector('#harmonograph');
-  const context = canvas.getContext('2d');
-  const readouts = {
-    progress: document.querySelector('#event-progress'),
-    active: document.querySelector('#event-active'),
-    visible: document.querySelector('#event-visible'),
-    position: document.querySelector('#event-position'),
-  };
-  const steps = 1800;
-  const length = 150;
-  const curve = Array.from({ length: steps + 1 }, (_, i) => {
-    const t = (i / steps) * length;
-    const decay = Math.exp(-0.012 * t);
-    return [
-      (Math.sin(2.01 * t) * 0.62 + Math.sin(3 * t + 1.2) * 0.33) * decay,
-      (Math.sin(3.02 * t + 0.4) * 0.6 + Math.sin(2 * t + 2.1) * 0.35) * decay,
-    ];
-  });
-
-  function drawCurve() {
-    const size = canvas.clientWidth;
-    if (!size) return;
-    const ratio = devicePixelRatio || 1;
-    if (canvas.width !== Math.round(size * ratio)) {
-      canvas.width = canvas.height = Math.round(size * ratio);
-    }
-    const end = Math.round(eventsSection.progress * steps);
-    const scale = size * 0.46;
-    context.setTransform(ratio, 0, 0, ratio, (size * ratio) / 2, (size * ratio) / 2);
-    context.clearRect(-size / 2, -size / 2, size, size);
-    context.lineWidth = 1;
-    context.strokeStyle = '#3a3e46';
-    context.beginPath();
-    context.arc(0, 0, scale, 0, Math.PI * 2);
-    context.moveTo(-scale, 0);
-    context.lineTo(scale, 0);
-    context.moveTo(0, -scale);
-    context.lineTo(0, scale);
-    context.stroke();
-    if (!end) return;
-    context.lineWidth = 1.25;
-    context.strokeStyle = '#f3f0e8bb';
-    context.beginPath();
-    for (let i = 0; i <= end; i++) {
-      const [x, y] = curve[i];
-      if (i) context.lineTo(x * scale, y * scale);
-      else context.moveTo(x * scale, y * scale);
-    }
-    context.stroke();
-    const [x, y] = curve[end];
-    context.fillStyle = '#e8492c';
-    context.beginPath();
-    context.arc(x * scale, y * scale, 5, 0, Math.PI * 2);
-    context.fill();
-  }
-
-  eventsSection.addEventListener('progresschange', ({ detail }) => {
-    readouts.progress.textContent = detail.progress.toFixed(3);
-    readouts.active.textContent = detail.active;
-    readouts.visible.textContent = detail.visible;
-    drawCurve();
-  });
-  new ResizeObserver(drawCurve).observe(canvas);
-
-  function record(type) {
-    log.querySelector('.empty')?.remove();
-    const item = document.createElement('li');
-    const name = document.createElement('b');
-    const detail = document.createElement('span');
-    name.textContent = type;
-    detail.textContent = `progress ${deck.progress.toFixed(3)}`;
-    item.append(name, detail);
-    log.prepend(item);
-    while (log.children.length > 6) log.lastElementChild.remove();
-  }
-
-  deck.addEventListener('progresschange', () => {
-    updateRoot();
-    readouts.position.textContent = deck.position.toFixed(2);
-  });
-  for (const type of ['play', 'pause', 'ended']) {
-    deck.addEventListener(type, () => record(type));
-  }
-
-  chapterSelect.addEventListener('change', () => goToChapter(Number(chapterSelect.value)));
-  new ResizeObserver(updateReadingPane).observe(deck);
-  document.querySelector('#replay').addEventListener('click', () => {
-    deck.seek(0);
-    deck.play();
-  });
-  document.querySelector('#jump').addEventListener('click', () => goToChapter(sections.indexOf(document.querySelector('#keyframes-section'))));
-
-  chapterSelect.disabled = false;
-  updateRoot();
-  drawCurve();
-  readouts.position.textContent = deck.position.toFixed(2);
-  deck.focus({ preventScroll: true });
 })();
   </script>
 </body>
