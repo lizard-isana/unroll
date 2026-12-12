@@ -130,13 +130,22 @@ for (const [name, engine] of Object.entries({ chromium, firefox, webkit })) {
             assert.equal(await section.locator('.crossfade-disc').evaluate(disc => getComputedStyle(disc).left), '0px');
           }
         }
-        const demo = await page.locator('#collaboration .collab-demo').boundingBox();
-        const hud = await page.locator('.hud-bar').boundingBox();
-        assert.ok(demo.y >= 0 && demo.y + demo.height <= hud.y);
+        const [copy, steps, demo, hud] = await Promise.all([
+          page.locator('#collaboration .copy').boundingBox(),
+          page.locator('#collaboration .collab-steps').boundingBox(),
+          page.locator('#collaboration .collab-demo').boundingBox(),
+          page.locator('.hud-bar').boundingBox(),
+        ]);
+        const size = `${viewport.width}×${viewport.height}`;
+        assert.ok(copy.y >= 0 && copy.y + copy.height <= hud.y, `Collaboration copy at ${size}`);
+        assert.ok(demo.y >= 0 && demo.y + demo.height <= hud.y, `Collaboration demo at ${size}`);
+        assert.equal(steps.x, demo.x, `Collaboration columns at ${size}`);
         if (viewport.width <= 480) {
-          const steps = await page.locator('#collaboration .collab-steps').boundingBox();
-          assert.ok(steps.x === demo.x && steps.y + steps.height <= demo.y);
+          assert.ok(copy.y + copy.height <= steps.y, `Collaboration reading order at ${size}`);
+        } else {
+          assert.ok(copy.x + copy.width <= steps.x, `Collaboration columns at ${size}`);
         }
+        assert.ok(steps.y + steps.height <= demo.y, `Collaboration demo order at ${size}`);
       }
       await chapters.selectOption({ label: '区間の指定' });
       const pane = page.locator('unroll-section[data-title="区間の指定"] .slide');
