@@ -14,7 +14,7 @@ Unroll は、スクロールに合わせて HTML コンテンツの表示を変�
 
 ## 導入方法
 
-すぐに試すには [基本デモのスタンドアロン版](examples/basic-standalone.html) を保存して開いてください。Unroll 本体を内蔵しているので、このファイルだけで動きます。
+基本デモのスタンドアロン版は、Unroll 本体を内蔵した HTML ファイルです。ブラウザでそのまま試せます。保存して手元で開くこともできます。 [ブラウザで試す](https://lizard-isana.github.io/unroll/sample/basic-standalone.html) · [HTML ソース](examples/basic-standalone.html)
 
 ### コンテンツ制作ガイド
 
@@ -66,7 +66,7 @@ HTTP で配信する場合は、リポジトリの `src/` を配置し、最小�
 | --- | --- |
 | `<unroll-view>` | タイムライン全体を包むスクロール領域 |
 | `<unroll-section>` | 見出しや本文など、1 画面に表示する HTML |
-| `<unroll-transition>` | 二つのセクションの間に置く切り替え。効果は `type` で指定 |
+| `<unroll-transition>` | 章間の切り替え。末尾に置くとループ自動再生の折り返しに使う。効果は `type` で指定 |
 
 セクションとトランジションの `duration="1"` は、`unroll-view` 一画面分のスクロール距離です。最小構成では、最初の画面が `1`、フェードが `0.5`、次の画面が `1` の計 `2.5` 画面分になります。トランジションを省略した箇所では、境界で瞬時に切り替わります。 [タグと属性の詳細](docs/api.md#マークアップ)
 
@@ -99,11 +99,17 @@ HTTP で配信する場合は、リポジトリの `src/` を配置し、最小�
 </unroll-view>
 ```
 
-この例では、次の画面が下から一画面分移動しながら、前の画面に重なって現れます。切り替えに使うスクロール距離は半画面分です。瞬時に切り替えるには、`duration="0"` を指定するか、`<unroll-transition>` を省略します。 [切り替えの作例](examples/transitions.html) · [API の詳細](docs/api.md#セクション間トランジション)
+この例では、次の画面が下から一画面分移動しながら、前の画面に重なって現れます。切り替えに使うスクロール距離は半画面分です。瞬時に切り替えるには、`duration="0"` を指定するか、`<unroll-transition>` を省略します。 [ブラウザで試す](https://lizard-isana.github.io/unroll/sample/transitions.html) · [HTML ソース](examples/transitions.html) · [API の詳細](docs/api.md#セクション間トランジション)
 
-`<unroll-transition type="fade" keyframe="-0.2" duration="0.4">` とすると、前の章の終わりより 0.2 画面分早くフェードを始めます。章内の動きもフェードと一緒に進みます。 [クロスフェードの作例](examples/crossfade.html)
+### 章内の動きをクロスフェードに重ねる
 
-最後の章の後に `<unroll-transition>` を置くと、自動再生のループ時に最後から最初の章へ切り替えられます。 [折り返しの指定方法](docs/api.md#ループの折り返し)
+`unroll-transition` の負の `keyframe` は、前の章の終端から何画面分早く切り替えを始めるかを指定します。`keyframe="-0.2" duration="0.4"` ならフェードの前半 0.2 画面分だけ、前の章の `--progress` も進みます。章内の動きをフェードの最後まで続けるには、`keyframe="-0.5" duration="0.5"` のように、前倒し幅とフェードの長さを揃えます。
+
+次の章の要素をフェード中に出し始めるには、要素側に負の `data-unroll-keyframe` を指定します。こちらの単位は章の長さに対する割合です。 [クロスフェードを試す](https://lizard-isana.github.io/unroll/sample/crossfade.html) · [HTML ソース](examples/crossfade.html)
+
+### 自動再生のループにフェードを付ける
+
+最後の章の後に `<unroll-transition>` を置き、HUD のループをオンにして再生します。JavaScript では、`ready` の後に `deck.loop = true` を設定して `deck.play()` を呼びます。手動スクロールと停止中のシークでは、最後の章が終点です。 [ケプラーの作例を試す](https://lizard-isana.github.io/unroll/sample/kepler.html) · [HTML ソース](examples/kepler.html) · [折り返しの指定方法](docs/api.md#ループの折り返し)
 
 ### セクション内の要素に適用する
 
@@ -115,7 +121,7 @@ HTTP で配信する場合は、リポジトリの `src/` を配置し、最小�
 </p>
 ```
 
-消失も指定するときは、`data-unroll-keyframe` に二つ目の位置を追加します。 [キーフレームの指定方法](#キーフレーム) · [要素エフェクトの作例](examples/effects.html)
+消失も指定するときは、`data-unroll-keyframe` に二つ目の位置を追加します。 [キーフレームの指定方法](#キーフレーム) · [要素エフェクトを試す](https://lizard-isana.github.io/unroll/sample/effects.html) · [HTML ソース](examples/effects.html)
 
 ## キーフレーム
 
@@ -188,19 +194,20 @@ deck.play();
 
 ## サンプル
 
-以下の作例は、リポジトリのフォルダー構成のまま HTML をダブルクリックすると開けます。`examples/examples.css` と `dist/unroll.js` を参照し、再生の作例は `dist/unroll-hud.js` も読み込みます。
+作例名をクリックすると、GitHub Pages で実際に操作できます。手元で試す場合は、リポジトリのフォルダー構成のままソースの HTML を開きます。
 
-| 作例 | 試せること |
-| --- | --- |
-| [基本](examples/basic.html) | 二つの画面をスクロールで切り替える |
-| [章の切り替え](examples/transitions.html) | フェード、縦スライド、横からの重ね合わせ、ぼかし |
-| [クロスフェード](examples/crossfade.html) | 章内の動きとフェード、次の章の要素の出現を重ねる |
-| [要素の出現と消失](examples/effects.html) | 章内のキーフレーム、要素への適用 |
-| [シークと自動再生](examples/playback.html) | 再生・一時停止、進行位置、速度、ループ |
-| [外部入力](examples/external-progress.html) | `data-progress` をスライダーから更新し、デッキ内のスクロールに戻す |
-| [長文と動きの軽減](examples/reading.html) | 本文だけのスクロールと `prefers-reduced-motion` |
-
-[基本デモの単体版](examples/basic-standalone.html)は、Unroll 本体と CSS・JavaScript を埋め込んだ HTML です。ファイル 1 枚をコピーして使えます。
+| ブラウザで試す | ソース | 試せること |
+| --- | --- | --- |
+| [基本](https://lizard-isana.github.io/unroll/sample/basic.html) | [basic.html](examples/basic.html) | 二つの画面をスクロールで切り替える |
+| [基本の単体版](https://lizard-isana.github.io/unroll/sample/basic-standalone.html) | [basic-standalone.html](examples/basic-standalone.html) | ファイル1枚で基本の作例を動かす |
+| [章の切り替え](https://lizard-isana.github.io/unroll/sample/transitions.html) | [transitions.html](examples/transitions.html) | フェード、縦スライド、横からの重ね合わせ、ぼかし |
+| [クロスフェード](https://lizard-isana.github.io/unroll/sample/crossfade.html) | [crossfade.html](examples/crossfade.html) | 章内の動きとフェード、次の章の要素の出現を重ねる |
+| [要素の出現と消失](https://lizard-isana.github.io/unroll/sample/effects.html) | [effects.html](examples/effects.html) | 章内のキーフレーム、要素への適用 |
+| [シークと自動再生](https://lizard-isana.github.io/unroll/sample/playback.html) | [playback.html](examples/playback.html) | 再生・一時停止、進行位置、速度、ループ |
+| [外部入力](https://lizard-isana.github.io/unroll/sample/external-progress.html) | [external-progress.html](examples/external-progress.html) | `data-progress` をスライダーから更新し、デッキ内のスクロールに戻す |
+| [長文と動きの軽減](https://lizard-isana.github.io/unroll/sample/reading.html) | [reading.html](examples/reading.html) | 本文だけのスクロールと `prefers-reduced-motion` |
+| [ケプラーの法則](https://lizard-isana.github.io/unroll/sample/kepler.html) | [kepler.html](examples/kepler.html) | 切り替え中も動く図と、自動ループ再生で表紙へ戻るフェード |
+| [機能ツアー](https://lizard-isana.github.io/unroll/) | [tour.html](examples/tour.html) | タイムライン図、クロスフェード、自動再生の折り返し |
 
 初期化に失敗した場合は、セクションが文書の順序で表示されます。表示開始後は各セクションがデッキの高さに収まり、あふれた内容はクリップされます。長い本文にはキーボードでもスクロールできる領域を用意します。
 

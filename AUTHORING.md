@@ -22,13 +22,13 @@ Unroll は、スクロール位置をタイムライン上の進行位置に変�
 | 用語 | 意味 |
 | --- | --- |
 | Section | `unroll-section`。文章、図、操作要素などの HTML を表示する区間 |
-| Transition | `unroll-transition`。二つの Section の間に置く切り替えの区間。省略すると境界で瞬時に切り替わる |
+| Transition | `unroll-transition`。Section 間の切り替えの区間。末尾に置くとループ自動再生の折り返しに使う。省略すると境界で瞬時に切り替わる |
 | Duration | Section や Transition の長さ。`duration="1"` は `unroll-view` の表示領域の高さ一つ分のスクロール距離に相当する |
 | Progress | 進行位置を表す 0〜1 の値。`view.progress` は全体、各 Section や Transition の `progress` はその区間内の進行率 |
 
 Unroll のタイムラインは Section で始まります。末尾に Transition を置くと、ループ自動再生中に最後の Section から最初の Section への切り替えに使えます。各区間の `duration` は全体の中でその区間に割り当てる長さを決めます。要素エフェクトの `data-unroll-duration` は Section 内の進行量です。例えば、Section の `duration="2"` の中で `data-unroll-duration="0.1"` を指定すると、効果に使うスクロール距離は 0.2 画面分に相当します。 [マークアップと属性の詳細](docs/api.md#マークアップ)
 
-切り替え中は `view.current` が Transition を指し、その Transition 自身の進行率が変わります。負の `keyframe` で切り替えを前倒しすると、前の Section の進行率も `1` まで進み続けます。次の Section の進行率は切り替えが終わるまで `0` です。 [セクション間トランジション](docs/api.md#セクション間トランジション)
+切り替え中は `view.current` が Transition を指し、その Transition 自身の進行率が変わります。負の `keyframe` で切り替えを前倒しすると、前の Section の進行率も `1` まで進み続けます。次の Section の進行率は切り替えが終わるまで `0` です。 [クロスフェードを試す](https://lizard-isana.github.io/unroll/sample/crossfade.html) · [HTML ソース](examples/crossfade.html) · [セクション間トランジション](docs/api.md#セクション間トランジション)
 
 ## 3. 進行座標を使って共同編集する
 
@@ -109,7 +109,9 @@ console.log(view.current?.id, view.current?.progress, view.progress);
 <unroll-hud for="structure"></unroll-hud>
 ```
 
-HUD では現在の区間と区間内・全体の進行率を見ながら、シーク、章移動、再生、一時停止ができます。ビューと操作欄を一画面に収める配置は HUD の作例を参照してください。 [HUD の作例](examples/playback.html)・[HUD の API](docs/api.md#unroll-hud)・[機能ツアー](examples/tour.html)
+HUD では現在の区間と区間内・全体の進行率を見ながら、シーク、章移動、再生、一時停止ができます。ビューと操作欄を一画面に収める配置は HUD の作例を参照してください。 [標準 HUD を試す](https://lizard-isana.github.io/unroll/sample/playback.html) · [HTML ソース](examples/playback.html) · [HUD の API](docs/api.md#unroll-hud)
+
+末尾の Transition を確認するときは、最後の章へ移動し、HUD のループをオンにして再生します。手動スクロールと停止中のシークは最後の章で終わります。 [機能ツアーを試す](https://lizard-isana.github.io/unroll/) · [HTML ソース](examples/tour.html)
 
 ID 付きの座標コピーが必要なら、公開 API で取得した区間の `id` と進行率を使い、作品とは別に確認用の操作欄を追加できます。
 
@@ -120,6 +122,8 @@ ID 付きの座標コピーが必要なら、公開 API で取得した区間の
 - **要素の出現・消失**は、`data-unroll-keyframe` などの属性で対象要素にタイミングを添えられます。前後の Transition にも Section が表示される範囲で演出を置けます。出現と消失の区間が重なる場合や、演出が Section の表示区間を越える場合は初期化エラーになります。 [要素エフェクト](docs/api.md#要素エフェクト)
 - **CSS での連続変化**には、上のバーのように `--progress` を使えます。Section 内の要素はその Section の値を継承します。組み込みエフェクトと独自 CSS が同じプロパティを操作する場合は、外側と内側の要素に分けると、どちらが表示を変えているか追いやすくなります。 [CSS 変数](docs/api.md#css-変数)
 - **JavaScript での描画や計算**では、対象区間の `progresschange` を購読できます。以下の例では `ready` を待ち、その時点の `progress` で最初の表示を描画します。 [区間とイベント](docs/api.md#区間とイベント)
+
+章の終端を過ぎても独自のアニメーションを続けたい場合は、ビューの `progresschange` から、画面単位の `detail.position` を使えます。クロスフェード作例の太陽は先頭の章で動くので、`detail.position / section.duration` を CSS 変数に渡します。途中の章なら、割り算の前にその章の開始位置を引きます。 [作例を試す](https://lizard-isana.github.io/unroll/sample/crossfade.html) · [HTML ソース](examples/crossfade.html)
 
 例えば `#detail` の中で独自に描画する場合は、次の処理を `<script type="module">` 内で実行します。
 

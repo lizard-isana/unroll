@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
-import { readFile } from 'node:fs/promises';
+import { readFile, readdir } from 'node:fs/promises';
 import { createServer } from 'node:http';
+import { extname } from 'node:path';
 import { after, before, test } from 'node:test';
 import { chromium, firefox, webkit } from 'playwright';
 
@@ -8,14 +9,20 @@ const directory = new URL('../../build/pages/', import.meta.url);
 const prefix = '/unroll/';
 const repository = process.env.GITHUB_REPOSITORY ?? 'lizard-isana/unroll';
 const repositoryUrl = 'https://github.com/' + repository;
+const samples = [
+  'basic.html', 'basic-standalone.html', 'crossfade.html', 'effects.html', 'external-progress.html',
+  'kepler.html', 'playback.html', 'reading.html', 'transitions.html',
+];
+const types = { '.css': 'text/css', '.html': 'text/html', '.js': 'text/javascript' };
 const server = createServer(async (request, response) => {
   const pathname = new URL(request.url, 'http://localhost').pathname;
   const path = pathname.startsWith(prefix) ? pathname.slice(prefix.length) : pathname.slice(1);
-  const file = new URL(path || 'index.html', directory);
+  const requested = path || 'index.html';
+  const file = new URL(requested, directory);
   try {
     if (!file.href.startsWith(directory.href)) throw new Error('Outside Pages directory');
     const body = await readFile(file);
-    response.setHeader('Content-Type', (path === 'LICENSE' ? 'text/plain' : 'text/html') + '; charset=utf-8');
+    response.setHeader('Content-Type', (types[extname(requested)] ?? 'text/plain') + '; charset=utf-8');
     response.end(body);
   } catch {
     response.writeHead(404).end();
@@ -26,6 +33,8 @@ before(async () => {
   await readFile(new URL('index.html', directory)).catch(() => {
     throw new Error('Build the site with npm run build:pages before running the Pages tests');
   });
+  assert.deepEqual((await readdir(new URL('sample/', directory))).sort(), [...samples, 'examples.css'].sort());
+  assert.deepEqual((await readdir(new URL('dist/', directory))).sort(), ['unroll-hud.js', 'unroll.js']);
   await new Promise((resolve, reject) => {
     server.once('error', reject);
     server.listen(0, '127.0.0.1', resolve);
@@ -60,6 +69,37 @@ for (const [name, engine] of Object.entries({ chromium, firefox, webkit })) {
       }
       assert.equal((await fetch(base + prefix + 'examples/tour.html')).status, 404);
       assert.equal((await fetch(base + prefix + 'docs/api.html')).status, 404);
+      assert.deepEqual(errors, []);
+    } finally {
+      await browser.close();
+    }
+  });
+
+  test(`${name}: the published samples work at both mounts and link to other published samples`, { timeout: 40_000 }, async () => {
+    const browser = await engine.launch();
+    try {
+      const page = await browser.newPage();
+      // Kepler's font stylesheet is optional. Verify the sample with local fallbacks.
+      await page.route(/^https:\/\//, route => route.abort());
+      const errors = [];
+      page.on('pageerror', error => errors.push(error.message));
+      page.on('response', response => { if (response.status() >= 400) errors.push(response.url()); });
+      for (const mount of ['/', prefix]) {
+        const published = new Set(samples.map(name => `${mount}sample/${name}`));
+        for (const name of samples) {
+          await page.goto(`${base}${mount}sample/${name}`);
+          await page.locator('unroll-view').evaluate(async view => {
+            await view.ready;
+            view.seek(1);
+            if (view.progress !== 1) throw new Error('Sample did not reach its end');
+          });
+          const navTargets = await page.locator('nav a[href]').evaluateAll(links => links.map(link => link.pathname));
+          for (const target of navTargets) assert.ok(published.has(target), `${name}: ${target}`);
+          if (['crossfade.html', 'kepler.html', 'playback.html'].includes(name)) {
+            assert.equal(await page.locator('unroll-hud').evaluate(hud => Boolean(hud.shadowRoot)), true, name);
+          }
+        }
+      }
       assert.deepEqual(errors, []);
     } finally {
       await browser.close();

@@ -22,7 +22,7 @@ ES Module では `UnrollViewElement`、`UnrollSectionElement`、`UnrollTransitio
 
 通常の進行入力は `unroll-view` 内の縦スクロールです。操作可能なルートの既定の高さは `100dvh` で、寸法は外部 CSS で指定できます。セクションの背景色は `--unroll-background`（既定 `#fff`）で指定できます。
 
-計測が済むまで、およびマークアップ検証に失敗した場合、セクションは通常の文書の流れに並びます。`ready` が解決した後は、表示中かつ active なセクションの内容にポインター操作が届きます。トランジション中は前後のセクションが操作対象から外れます。セクションの内容が表示領域を超える場合は、ビューの高さを調整したり、本文の内部スクロールを設けたりできます。 [長文の作例](../examples/reading.html)
+計測が済むまで、およびマークアップ検証に失敗した場合、セクションは通常の文書の流れに並びます。`ready` が解決した後は、表示中かつ active なセクションの内容にポインター操作が届きます。トランジション中は前後のセクションが操作対象から外れます。セクションの内容が表示領域を超える場合は、ビューの高さを調整したり、本文の内部スクロールを設けたりできます。 [長文の作例を試す](https://lizard-isana.github.io/unroll/sample/reading.html) · [HTML ソース](../examples/reading.html)
 
 既定では、セクション内の要素の `z-index` と `mix-blend-mode` は、そのセクションを範囲として描画します。負の `z-index` の要素はセクション自身の背景より手前に描かれます。セクションの表示レイヤーに適用する `isolation` は、`--unroll-isolation` で変更できます。値は `isolate`（既定）または `auto` です。
 
@@ -44,11 +44,15 @@ unroll-section.shared-stacking {
 | `scale-in` / `scale-out` | 次の画面が中央を基準に 80%／120% から等倍へ変化しながらフェードインする |
 | `blur` | 次の画面のぼかしが 8px から 0 へ変化しながらフェードインする |
 
-`fade` と方向付きの `slide-*`、`scale-*`、`blur` では、前の画面がその場に残り、次の画面が手前に重なります。瞬時に切り替えるには `duration="0"` を指定するか、`unroll-transition` を省略します。 [切り替えの作例](../examples/transitions.html)
+`fade` と方向付きの `slide-*`、`scale-*`、`blur` では、前の画面がその場に残り、次の画面が手前に重なります。瞬時に切り替えるには `duration="0"` を指定するか、`unroll-transition` を省略します。 [切り替えを試す](https://lizard-isana.github.io/unroll/sample/transitions.html) · [HTML ソース](../examples/transitions.html)
 
-`keyframe="-0.2" duration="0.4"` は、前のセクションが終わる 0.2 画面分前から、0.4 画面分かけて切り替えます。重なった 0.2 画面分だけ全体の `duration` が短くなり、前のセクションの `progress` は切り替えと並行して 1 まで進みます。次のセクションの `progress` は切り替えが終わるまで 0 です。
+#### セクションの進行とクロスフェード
 
-前倒し幅はトランジションの `duration` 以下で、前のセクションの `duration` より小さくしてください。範囲外の指定では `ready` が `RangeError` で拒否されます。 [クロスフェードの作例](../examples/crossfade.html)
+`type="fade" keyframe="-0.2" duration="0.4"` と前後に長さ 1 の章を置くと、位置 0.8 から 1.2 までフェードし、全体の `duration` は 2.2 です。前の章の `progress` と `--progress` は位置 1 まで進み、フェードの後半は 1 に留まります。`keyframe="-0.5" duration="0.5"` なら、前の章の進行とフェードが同じ位置で終わります。
+
+フェード中、次の章の公開 `progress` と `--progress` は 0 です。要素単位で早く出現させるには、負の `data-unroll-keyframe` を使います。`unroll-transition` の `keyframe` は画面単位、要素のキーフレームは所属する章の長さに対する割合です。
+
+前倒し幅はトランジションの `duration` 以下で、前のセクションの `duration` より小さくしてください。範囲外の指定では `ready` が `RangeError` で拒否されます。 [クロスフェードを試す](https://lizard-isana.github.io/unroll/sample/crossfade.html) · [HTML ソース](../examples/crossfade.html)
 
 ### ループの折り返し
 
@@ -62,9 +66,9 @@ unroll-section.shared-stacking {
 </unroll-view>
 ```
 
-`loop = true` で自動再生すると、末尾のトランジションを通って先頭へ戻ります。手動スクロール、停止中の `seek(1)`、`data-progress="1"` では最後のセクションの終端を表示します。
+HUD でループをオンにして再生するか、`await deck.ready` の後に `deck.loop = true` を設定して `deck.play()` を呼ぶと、末尾のトランジションを通って先頭へ戻ります。末尾のトランジションを省略するか `duration="0"` を指定すると、先頭へ瞬時に戻ります。手動スクロール、停止中の `seek(1)`、`data-progress="1"` では最後のセクションの終端を表示します。
 
-折り返しを含む長さはループ自動再生中の `duration` に反映します。再生の開始・停止やループの切り替えでは、画面単位の `position` を基準にスクロール位置を合わせます。折り返しが最後の章の終端より先へ進んでいれば、停止時は最後の章の終端に戻ります。末尾の指定は初期化時に検証します。 [ケプラーの作例](../examples/kepler.html)
+ループ自動再生中の全体の `duration` には、末尾のトランジションのうち最後の章と重ならない分が加わります。例えば `keyframe="-0.2" duration="0.5"` なら 0.3 画面分、上の例では 0 画面分です。再生の開始・停止やループの切り替えでは、画面単位の `position` を基準にスクロール位置を合わせます。折り返し中に一時停止すると最後の章の表示に戻り、最後の章の終端より先へ進んでいた場合は終端に戻ります。末尾の指定は初期化時に検証します。 [ケプラーの作例を試す](https://lizard-isana.github.io/unroll/sample/kepler.html) · [HTML ソース](../examples/kepler.html)
 
 ### 要素エフェクト
 
@@ -79,6 +83,8 @@ unroll-section.shared-stacking {
 値は空白区切りです。消失も指定する場合、効果名・duration の一値指定は出現と消失で共用し、二値指定は個別に適用します。出現と消失の区間が重なる場合や、開始・終了が章の表示区間を越える場合は初期化エラーになります。duration 0 と `none` は瞬時に切り替わります。属性を省略した要素は管理対象外です。
 
 たとえば、長さ 2 の章に入るトランジションが 1 画面分あり、出るトランジションが章の終了後に 0.5 画面分続く場合、章内座標では `-0.5〜1.25` を使えます。0 より前や 1 より後まで伸びるエフェクトは、その範囲でも章内座標で描画します。公開 `progress` と `--progress` は 0〜1 です。
+
+最初から表示して章の終了後に消すには、たとえば `data-unroll-keyframe="0 1.125" data-unroll-duration="0 0.25"` と指定します。この要素を置く章は、終端後も章の長さの 0.375 倍以上表示される必要があります。 [章をまたぐ演出を試す](https://lizard-isana.github.io/unroll/sample/crossfade.html) · [HTML ソース](../examples/crossfade.html)
 
 末尾にトランジションがある場合は、その表示範囲を使って最初と最後のセクションの要素エフェクトも検証します。ループ自動再生の折り返しでは、最初のセクションの負のキーフレームと、最後のセクションの 1 より後のキーフレームを描画できます。
 
@@ -113,7 +119,7 @@ unroll-section.shared-stacking {
 
 再生中に属性を付けると `pause` が発火します。属性指定中は `play()` が `InvalidStateError` を投げます。属性を外すと、最後の進行率に対応する実スクロール位置から操作できます。
 
-[外部入力の作例](../examples/external-progress.html)では、スライダーで属性を設定し、チェックを外すとデッキ内のスクロールに戻ります。
+外部入力の作例では、スライダーで属性を設定し、チェックを外すとデッキ内のスクロールに戻ります。 [ブラウザで試す](https://lizard-isana.github.io/unroll/sample/external-progress.html) · [HTML ソース](../examples/external-progress.html)
 
 ## CSS 変数
 
@@ -126,6 +132,8 @@ unroll-section.shared-stacking {
 ## 区間とイベント
 
 セクションとトランジションは `duration`、`progress`、`active` を持ちます。セクションには表示対象を示す `visible` もあります。トランジション中はその区間だけが active となり、前後のセクションが visible になります。ルートと各区間は CSS の `--progress` で自身の進行位置を公開します。
+
+折り返し中の `current` は末尾のトランジションです。ループ自動再生中に `seek(1)` すると、全体の `progress` は 1、`current` は最初の章、その章の `progress` は 0 になります。再生が進むと先頭のスクロール位置へ折り返します。
 
 `progresschange` はバブリングせず、Shadow DOM の境界を越えません。全公開値・CSS・表示を更新してから、変化のあった区間を DOM 順に、最後にルートを通知します。通知中の `seek()`、`seekSection()`、`play()`、`pause()`、`data-progress` や `loop` の変更による表示更新はその通知の後に呼び出し順で適用します。途中の呼び出しが例外を投げても後続の呼び出しは適用され、最初の例外が元の呼び出し元に投げられます。
 
@@ -180,6 +188,6 @@ body { margin: 0; }
 | `rate` | `select`。選択肢の値に正の数値を指定 |
 | `loop` | チェックボックス、または `aria-pressed` が反映される `button` |
 
-外部 JavaScript が速度やループを直接変更した場合、表示は次に HUD がビューの状態を読み直したときに同期します。標準の作例は [シークと自動再生](../examples/playback.html)、差し替え例は [機能ツアー](../examples/tour.html) にあります。
+外部 JavaScript が速度やループを直接変更した場合、表示は次に HUD がビューの状態を読み直したときに同期します。標準の操作欄と、差し替えた操作欄をそれぞれ試せます。 [標準 HUD を試す](https://lizard-isana.github.io/unroll/sample/playback.html) · [標準 HUD の HTML ソース](../examples/playback.html) · [機能ツアーを試す](https://lizard-isana.github.io/unroll/) · [機能ツアーの HTML ソース](../examples/tour.html)
 
 本体の境界の定義と受入条件は [MVP 仕様書](../ai/unroll-spec-v0.2.md) を参照してください。

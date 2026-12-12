@@ -15,7 +15,7 @@
 
 README、API、サンプルの追加レビューと GitHub Pages の構成案は[公開前のドキュメント・サンプルレビュー](DOCS_EXAMPLES_REVIEW.md)に記録した。
 
-Pages のトップには単体 HTML の機能紹介を使う。右上の GitHub リボンからリポジトリに進み、README を起点に導入手順、API、サンプル、リリースを参照する。
+Pages のトップには単体 HTML の機能紹介を使う。右上の GitHub リボンからリポジトリに進み、README を起点に導入手順、API、サンプル、リリースを参照する。README と API からは公開作例と編集元の HTML の両方を参照できる。
 
 ## 1. 公開するファイルと履歴
 
@@ -38,7 +38,7 @@ Pages のトップには単体 HTML の機能紹介を使う。右上の GitHub 
 
 - **タグ付きで配布する。** 初回の GitHub Release の添付物は `unroll.js`、`basic-standalone.html`、`tour.html` の 3 点を基本とする。ブラウザ用 ESM は同じタグの `src/` と `LICENSE` から利用できるようにする。
 - **生成物を一度の手順で更新・照合する。** `dist/unroll.js`、基本デモの単体 HTML、機能ツアーに埋め込んだ本体を再生成して差分を検出する。 [ビルド定義](../package.json) · [単体 HTML の生成](../scripts/build-standalone.js)
-- **Pages の公開範囲を確認する。** `npm run build:pages` で `examples/tour.html` を `build/pages/index.html` として生成し、`LICENSE` を添える。`npm run test:pages` は `/` と `/unroll/` で機能紹介と GitHub への導線を確認する。初回は公開先の Settings → Pages で Source を GitHub Actions に設定し、既定ブランチで `GitHub Pages` を手動実行する。 [生成スクリプト](../scripts/build-pages.js) · [ワークフロー](../.github/workflows/pages.yml)
+- **Pages の公開範囲を確認する。** `npm run build:pages` で `examples/tour.html` を `build/pages/index.html` として生成し、`LICENSE` を添える。公開対象の作例と共通 CSS を `build/pages/sample/` に、配布用 JavaScript を `build/pages/dist/` にコピーする。`npm run test:pages` は `/` と `/unroll/` で機能紹介、公開作例と相互リンクを確認する。初回は公開先の Settings → Pages で Source を GitHub Actions に設定し、既定ブランチで `GitHub Pages` を手動実行する。 [生成スクリプト](../scripts/build-pages.js) · [ワークフロー](../.github/workflows/pages.yml)
 - **CI を追加する。** 新規クローンで `npm ci`、単体テスト、Playwright の Chromium・Firefox・WebKit、生成物の差分確認を実行する。開発時の Node は実測済みの 24 系を基準候補とする。README に、開発用 Node とライブラリ利用時のブラウザ要件を記載する。
 - **README を新規利用者の導線にする。** 配布版と素の HTML だけの最小例、ブラウザ用 ESM の読み込み、動くデモ、API、ライセンスへのリンクを冒頭から辿れるようにする。独立スクロールと外部入力の切り替え、静的マークアップ、固定ステージの高さ、本文の収め方と動きの軽減を利用上の条件として案内する。 [現行 README](../README.md)
 - **ブラウザ実機で範囲を確認する。** iPhone の Safari でタッチ、縦横回転、アドレスバー伸縮、再生への操作割り込み、位置の復帰、最下端を確認する。キーボードと利用可能なスクリーンリーダーで、本体と公開デモの章移動・操作・本文を確認する。README の対応表には検証したバージョンと条件を記録し、iOS の実機検証が公開時点で未完了なら、その旨を記載する。
