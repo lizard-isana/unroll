@@ -87,7 +87,7 @@ figcaption{font-size:.8rem;margin-top:.4rem}
     </div>
   </unroll-section>
 
-  <unroll-transition id="t-title-ptolemy" type="fade" duration="0.6"></unroll-transition>
+  <unroll-transition id="t-title-ptolemy" type="fade" keyframe="-0.6" duration="0.6"></unroll-transition>
 
   <!-- 02 Ptolemy: the faith in circles -->
   <unroll-section id="ptolemy" class="n" duration="2.5" data-title="円という信仰">
@@ -103,7 +103,7 @@ figcaption{font-size:.8rem;margin-top:.4rem}
     </div>
   </unroll-section>
 
-  <unroll-transition id="t-ptolemy-copernicus" type="slide-left" duration="0.7"></unroll-transition>
+  <unroll-transition id="t-ptolemy-copernicus" type="slide-left" keyframe="-0.7" duration="0.7"></unroll-transition>
 
   <!-- 03 Copernicus -->
   <unroll-section id="copernicus" class="p" duration="2" data-title="コペルニクス">
@@ -136,7 +136,7 @@ figcaption{font-size:.8rem;margin-top:.4rem}
     </div>
   </unroll-section>
 
-  <unroll-transition id="t-copernicus-tycho" type="blur" duration="0.6"></unroll-transition>
+  <unroll-transition id="t-copernicus-tycho" type="blur" keyframe="-0.6" duration="0.6"></unroll-transition>
 
   <!-- 04 Tycho Brahe -->
   <unroll-section id="tycho" class="p" duration="2.5" data-title="ティコ・ブラーエ">
@@ -290,7 +290,7 @@ figcaption{font-size:.8rem;margin-top:.4rem}
     </div>
   </unroll-section>
 
-  <unroll-transition id="t-law1-law3" type="scale-in" duration="0.6"></unroll-transition>
+  <unroll-transition id="t-law1-law3" type="scale-in" keyframe="-0.6" duration="0.6"></unroll-transition>
 
   <!-- 10 Third law -->
   <unroll-section id="law3" class="p" duration="3.5" data-title="第3法則">
@@ -443,6 +443,7 @@ figcaption{font-size:.8rem;margin-top:.4rem}
     </div>
   </unroll-section>
 
+  <unroll-transition id="t-finale-title" type="fade" keyframe="-0.6" duration="0.6"></unroll-transition>
 </unroll-view>
 
 <!-- Custom HUD (slot="controls") connected to #deck -->
@@ -541,9 +542,7 @@ await customElements.whenDefined('unroll-view');
 deck.playbackRate = 0.4;
 await deck.ready;
 
-const intervals = [...deck.children];
-const sections = intervals.filter(el => el.localName === 'unroll-section');
-const startOf = el => { let s = 0; for (const x of intervals) { if (x === el) break; s += x.duration; } return s; };
+const sections = [...deck.children].filter(el => el.localName === 'unroll-section');
 const pad = n => String(n).padStart(2, '0');
 
 // ---------- Chapter navigation ----------
@@ -567,16 +566,14 @@ sel.addEventListener('change', () => goChapter(+sel.value));
 function goChapter(i) {
   stopTween();
   if (deck.playing) deck.pause();
-  const s = sections[i];
-  // A small step inside the chapter keeps the seek on its side of a pixel-rounded boundary.
-  deck.seek(i ? (startOf(s) + s.duration * 0.005) / deck.duration : 0);
+  deck.seekSection(sections[i]);
 }
 function updateNow() {
   const cur = deck.current;
   if (!cur) return;
   const isSec = cur.localName === 'unroll-section';
-  const idx = sections.indexOf(isSec ? cur : cur.nextElementSibling);
-  const ch = isSec ? idx : idx - 1;
+  const idx = sections.indexOf(isSec ? cur : (cur.nextElementSibling ?? sections[0]));
+  const ch = isSec ? idx : sections.indexOf(cur.previousElementSibling);
   dots.forEach((b, i) => i === ch ? b.setAttribute('aria-current', 'step') : b.removeAttribute('aria-current'));
   sel.value = ch;
   nowIndex.textContent = pad(idx + 1);
@@ -589,17 +586,29 @@ updateNow();
 
 // ---------- Step mode: drive the deck through data-progress ----------
 const stepBtn = document.querySelector('#step');
-const D = deck.duration;
-const STOPS = [];
-for (const s of sections) {
-  const st = startOf(s);
-  STOPS.push(st / D, s === sections.at(-1) ? 1 : (st + s.duration * 0.999) / D);
+function stepStops() {
+  const D = deck.duration;
+  const stops = [];
+  let start = 0;
+  for (const s of sections) {
+    const last = s === sections.at(-1);
+    const next = s.nextElementSibling;
+    const transition = !last && next?.localName === 'unroll-transition' ? next : null;
+    const keyframe = Number(transition?.getAttribute('keyframe') ?? 0);
+    const soloLength = s.duration + keyframe;
+    // Keep both reading stops within the section's solo interval.
+    stops.push(start === 0 ? 0 : (start + soloLength * 0.001) / D,
+      last ? 1 : (start + soloLength * 0.999) / D);
+    start += s.duration;
+    if (transition) start += transition.duration + keyframe;
+  }
+  return stops;
 }
 let tween = 0, target = null;
 function stopTween() { cancelAnimationFrame(tween); tween = 0; target = null; }
 function tweenTo(to) {
   cancelAnimationFrame(tween);
-  const from = deck.progress, dist = Math.abs(to - from) * D;
+  const from = deck.progress, dist = Math.abs(to - from) * deck.duration;
   const ms = reduce ? 1 : Math.min(4200, Math.max(350, dist * 1100));
   const t0 = performance.now();
   target = to;
@@ -613,7 +622,8 @@ function tweenTo(to) {
 }
 function step(dir) {
   const base = target ?? deck.progress;
-  const next = dir > 0 ? STOPS.find(s => s > base + 1e-5) : STOPS.findLast(s => s < base - 1e-5);
+  const stops = stepStops();
+  const next = dir > 0 ? stops.find(s => s > base + 1e-5) : stops.findLast(s => s < base - 1e-5);
   if (next !== undefined) tweenTo(next);
 }
 function setStepMode(on) {
@@ -978,42 +988,73 @@ SOFTWARE.
     }
     return duration;
   }
-  function buildTimeline(entries) {
-    if (entries[0]?.kind !== "section" || entries.at(-1)?.kind !== "section") {
-      throw new TypeError("An unroll-view must begin and end with an unroll-section");
+  function parseTransitionKeyframe(attribute) {
+    const keyframe = attribute === null ? 0 : parseNumber(attribute.trim());
+    if (!Number.isFinite(keyframe) || keyframe > 0) {
+      throw new RangeError(`Invalid transition keyframe: ${JSON.stringify(attribute)}`);
     }
+    return keyframe;
+  }
+  function buildTimeline(entries) {
+    if (entries[0]?.kind !== "section") {
+      throw new TypeError("An unroll-view must begin with an unroll-section");
+    }
+    const closing = entries.at(-1).kind === "transition" ? entries.length - 1 : void 0;
+    if (closing === 1) throw new TypeError("A closing unroll-transition requires two sections");
     let duration = 0;
-    const intervals = entries.map(({ kind, duration: length }, index) => {
+    const intervals = [];
+    for (const [index, { kind, duration: length, keyframe = 0 }] of entries.entries()) {
       if (kind !== "section" && kind !== "transition" || !validDuration(length, kind)) {
         throw new RangeError(`Invalid timeline interval at index ${index}`);
       }
-      if (kind === "transition" && entries[index - 1].kind !== "section") {
-        throw new TypeError("Each unroll-transition must be between two sections");
+      let start = duration;
+      let added = length;
+      if (kind === "transition") {
+        const previous = intervals.at(-1);
+        if (previous.kind !== "section") {
+          throw new TypeError("Each unroll-transition must be between two sections");
+        }
+        start += keyframe;
+        added += keyframe;
+        if (!Number.isFinite(keyframe) || keyframe > 0 || keyframe < -length || keyframe <= -previous.duration || start <= previous.start || keyframe < 0 && start === duration) {
+          throw new RangeError(`Transition keyframe at index ${index} must end at or after the preceding section and leave part of that section active`);
+        }
+        previous.activeEnd = start;
       }
-      const start = duration;
-      duration += length;
-      if (!Number.isFinite(duration) || length > 0 && duration === start) {
+      const end = duration + added;
+      if (!Number.isFinite(end) || added > 0 && end === duration) {
         throw new RangeError(`Timeline interval at index ${index} exceeds numeric precision`);
       }
-      return { kind, duration: length, start, end: duration };
-    });
-    return { duration, intervals };
+      intervals.push({ kind, duration: length, start, end, activeEnd: end });
+      duration = end;
+    }
+    return { duration, intervals, closing };
   }
   function progressFromScroll(scrollTop, maxTop) {
     return clamp01(scrollTop / maxTop);
   }
+  function currentInterval(timeline, position) {
+    const { duration, intervals, closing } = timeline;
+    if (position >= duration) return closing === void 0 ? intervals.length - 1 : 0;
+    return intervals.findIndex(({ activeEnd }) => position < activeEnd);
+  }
   function evaluateTimeline(timeline, position) {
-    const { duration, intervals } = timeline;
+    const { duration, intervals, closing } = timeline;
     position = Math.max(0, Math.min(duration, position));
-    const current = position === duration ? intervals.length - 1 : intervals.findIndex(({ end }) => position < end);
+    const current = currentInterval(timeline, position);
     const inTransition = intervals[current].kind === "transition";
+    const outgoing = inTransition ? current - 1 : void 0;
+    const incoming = inTransition ? current === closing ? 0 : current + 1 : void 0;
+    const enteringFirst = closing !== void 0 && (current === closing || position === duration);
     return {
       current,
+      outgoing,
+      incoming,
       intervals: intervals.map((interval, index) => {
         const active = index === current;
-        const progress = position < interval.start ? 0 : position >= interval.end ? 1 : clamp01((position - interval.start) / interval.duration);
+        const progress = index === 0 && enteringFirst || position < interval.start ? 0 : position >= interval.end ? 1 : clamp01((position - interval.start) / interval.duration);
         if (interval.kind === "transition") return { progress, active };
-        return { progress, active, visible: inTransition ? Math.abs(index - current) === 1 : active };
+        return { progress, active, visible: active || index === outgoing || index === incoming };
       })
     };
   }
@@ -1147,18 +1188,26 @@ SOFTWARE.
     if (!(number >= 0 && number <= 1)) throw new RangeError(`Invalid effect number: ${JSON.stringify(value)}`);
     return number;
   }
-  function parseEffect(keyframe, transition, duration) {
+  function parseEffect(keyframe, transition, duration, { min = 0, max = 1 } = {}) {
     if (keyframe === null) return null;
-    const frames = tokens(keyframe, 2, "data-unroll-keyframe").map(unitInterval);
+    const frames = tokens(keyframe, 2, "data-unroll-keyframe").map((value) => {
+      const frame = parseNumber(value);
+      const lowerTolerance = tolerance * Math.abs(min);
+      const upperTolerance = max === 1 ? 0 : tolerance * max;
+      if (!Number.isFinite(frame) || min - frame > lowerTolerance || frame - max > upperTolerance) {
+        throw new RangeError(`Element keyframe ${JSON.stringify(value)} is outside the visible range [${min}, ${max}]`);
+      }
+      return Math.max(min, Math.min(max, frame));
+    });
     const types = tokens(transition ?? "fade", frames.length, "data-unroll-transition");
     const lengths = tokens(duration ?? "0.1", frames.length, "data-unroll-duration").map(unitInterval);
     return frames.map((start, index) => {
       const type = types[index] ?? types[0];
       if (type !== "none" && !effectStyles.has(type)) throw new TypeError(`Unknown element effect: ${JSON.stringify(type)}`);
       const length = type === "none" ? 0 : lengths[index] ?? lengths[0];
-      const limit = frames[index + 1] ?? 1;
-      if (start > limit || start === limit && length > 0 || start + length - limit > tolerance) {
-        throw new RangeError("Element effect intervals cannot overlap or extend past 1");
+      const limit = frames[index + 1] ?? max;
+      if (start > limit || start === limit && length > 0 || start + length - limit > tolerance * Math.max(1, Math.abs(limit))) {
+        throw new RangeError("Element effect intervals cannot overlap or extend past the visible range");
       }
       return { start, end: Math.min(start + length, limit), length, type };
     });
@@ -1177,12 +1226,13 @@ SOFTWARE.
     }
     return { type: enter.type, progress: ramp(progress, enter) };
   }
-  function collectEffects(section) {
+  function collectEffects(section, bounds) {
     return Array.from(section.querySelectorAll("[data-unroll-keyframe]")).filter((element) => element instanceof HTMLElement).map((element) => {
       const definition = parseEffect(
         element.getAttribute("data-unroll-keyframe"),
         element.getAttribute("data-unroll-transition"),
-        element.getAttribute("data-unroll-duration")
+        element.getAttribute("data-unroll-duration"),
+        bounds
       );
       return { element, definition, ownedStyles: /* @__PURE__ */ new Map(), ownsInert: false };
     });
@@ -1216,9 +1266,11 @@ SOFTWARE.
       effect.ownsInert = false;
     }
   }
-  function showEffect(effect, sectionProgress) {
+  function showEffect(effect, sectionProgress, effectPosition) {
+    const { definition } = effect;
+    if (effectPosition < 0 && definition[0].start < 0 || effectPosition > 1 && definition.at(-1).end > 1) sectionProgress = effectPosition;
     if (effect.lastProgress === sectionProgress) return effect.hidden;
-    const { type, progress } = evaluateEffect(effect.definition, sectionProgress);
+    const { type, progress } = evaluateEffect(definition, sectionProgress);
     const hidden = progress === 0;
     const styles = progress === 1 || type === "none" ? {} : effectStyles.get(type)(progress);
     if (hidden) Object.assign(styles, { visibility: "hidden", opacity: 0 });
@@ -1236,6 +1288,13 @@ SOFTWARE.
   var scrollKeys = /* @__PURE__ */ new Set(["ArrowUp", "ArrowDown", "PageUp", "PageDown", "Home", "End", " "]);
   var emptyPosition = { position: 0, progress: 0, duration: 0, current: null };
   var progressAttribute = "data-progress";
+  function sectionSeekPositions(timeline, index, maxTop = 0) {
+    const { duration } = timeline;
+    const { start, activeEnd, duration: length } = timeline.intervals[index];
+    const pixel = maxTop ? duration / maxTop : 0;
+    const inset = Math.min((activeEnd - start) / 2, Math.max(length * 5e-3, pixel));
+    return [start === 0 ? 0 : (start + inset) / duration, start / duration, activeEnd / duration];
+  }
   function pendingReady() {
     const deferred = { status: "pending" };
     deferred.promise = new Promise((resolve, reject) => Object.assign(deferred, { resolve, reject }));
@@ -1255,8 +1314,7 @@ SOFTWARE.
         return {
           element,
           kind: "section",
-          duration: parseDuration(element.getAttribute("duration"), "section"),
-          effects: collectEffects(element)
+          duration: parseDuration(element.getAttribute("duration"), "section")
         };
       }
       if (element instanceof UnrollTransitionElement) {
@@ -1264,6 +1322,7 @@ SOFTWARE.
           element,
           kind: "transition",
           duration: parseDuration(element.getAttribute("duration"), "transition"),
+          keyframe: parseTransitionKeyframe(element.getAttribute("keyframe")),
           type: readTransitionType(element)
         };
       }
@@ -1277,6 +1336,8 @@ SOFTWARE.
     #stage;
     #entries = [];
     #timeline;
+    #linearTimeline;
+    #loopTimeline;
     #ready = pendingReady();
     #connection;
     #maxTop = 0;
@@ -1353,7 +1414,13 @@ SOFTWARE.
       return this.#loop;
     }
     set loop(loop) {
-      this.#loop = Boolean(loop);
+      const enabled = Boolean(loop);
+      if (enabled === this.#loop) return;
+      this.#loop = enabled;
+      if (!this.#loopTimeline) return;
+      this.#run(() => {
+        if (this.#playing) this.#switchTimeline(enabled ? this.#loopTimeline : this.#linearTimeline);
+      });
     }
     attributeChangedCallback(name, previous, value) {
       if (previous !== value) this.#run(() => this.#updateProgressAttribute(value));
@@ -1369,7 +1436,8 @@ SOFTWARE.
         return;
       }
       const requested = parseNumber(value.trim());
-      this.#attributeProgress = Number.isFinite(requested) ? clamp01(requested) : previous ?? this.#savedProgress ?? this.progress;
+      const current = this.#timeline === this.#linearTimeline ? this.progress : clamp01(this.position / this.#linearTimeline.duration);
+      this.#attributeProgress = Number.isFinite(requested) ? clamp01(requested) : previous ?? this.#savedProgress ?? current;
       if (!this.#timeline) return;
       if (previous !== void 0) {
         if (this.current) this.#commitProgress(this.#attributeProgress);
@@ -1377,6 +1445,7 @@ SOFTWARE.
       }
       const connection = this.#connection;
       const paused = this.#stopPlayback();
+      this.#timeline = this.#linearTimeline;
       this.#measure();
       if (paused && this.#connection === connection) this.dispatchEvent(new Event("pause"));
     }
@@ -1409,13 +1478,29 @@ SOFTWARE.
       const reset = this.#resetPosition();
       this.#entries = [];
       this.#timeline = void 0;
+      this.#linearTimeline = void 0;
+      this.#loopTimeline = void 0;
       this.#notifyProgress(void 0, ...reset);
       if (paused && !this.#connection) this.dispatchEvent(new Event("pause"));
     }
     #initialize(connection) {
       try {
         const entries = readEntries(this);
-        this.#timeline = buildTimeline(entries);
+        const timeline = buildTimeline(entries);
+        const closing = timeline.intervals[timeline.closing];
+        for (const [index, entry] of entries.entries()) {
+          if (entry.kind !== "section") continue;
+          const { start, end, duration } = timeline.intervals[index];
+          const before = timeline.intervals[index - 1];
+          const after = timeline.intervals[index + 1];
+          entry.effects = collectEffects(entry.element, {
+            min: index === 0 && closing ? (closing.start - closing.end) / duration : before?.kind === "transition" ? (before.start - start) / duration : 0,
+            max: after?.kind === "transition" ? 1 + (after.end - end) / duration : 1
+          });
+        }
+        this.#loopTimeline = closing ? timeline : void 0;
+        this.#linearTimeline = closing ? buildTimeline(entries.slice(0, -1)) : timeline;
+        this.#timeline = this.#linearTimeline;
         this.#entries = entries;
       } catch (error) {
         this.#ready.status = "rejected";
@@ -1448,7 +1533,14 @@ SOFTWARE.
       connection.observer.observe(this);
       this.#measure();
     }
-    #measure() {
+    #switchTimeline(timeline, position = this.position) {
+      if (timeline === this.#timeline) return false;
+      this.#timeline = timeline;
+      this.#lastFrame = void 0;
+      this.#measure(clamp01(position / timeline.duration));
+      return true;
+    }
+    #measure(restoreProgress) {
       this.#layoutStyle.removeAttribute("media");
       const height = this.clientHeight;
       if (!height) {
@@ -1464,7 +1556,7 @@ SOFTWARE.
         this.#commitProgress(this.#attributeProgress);
         return;
       }
-      const savedProgress = this.#maxTop ? this.progress : this.#savedProgress;
+      const savedProgress = restoreProgress ?? (this.#maxTop ? this.progress : this.#savedProgress);
       const trackHeight = Math.min(Number.MAX_VALUE, height * (this.#timeline.duration + 1));
       this.#track.style.height = `${trackHeight}px`;
       const savedTop = this.scrollTop;
@@ -1484,8 +1576,9 @@ SOFTWARE.
         this.#releaseLayout();
         return;
       }
-      this.#savedProgress = this.progress;
+      this.#savedProgress = this.duration === this.#linearTimeline.duration ? this.progress : clamp01(this.position / this.#linearTimeline.duration);
       const paused = this.#stopPlayback();
+      this.#timeline = this.#linearTimeline;
       this.#ready = pendingReady();
       const connection = this.#connection;
       this.#notifyProgress(connection, ...this.#resetPosition());
@@ -1534,6 +1627,35 @@ SOFTWARE.
         this.#lastFrame = void 0;
       });
     }
+    seekSection(section) {
+      this.#assertReady();
+      const index = this.#entries.findIndex((entry) => entry.kind === "section" && entry.element === section);
+      if (index < 0) throw new TypeError("seekSection requires an unroll-section in this view");
+      if (this.hasAttribute(progressAttribute)) {
+        const timeline = this.#linearTimeline;
+        const progress = sectionSeekPositions(timeline, index).find((value) => currentInterval(timeline, value * timeline.duration) === index);
+        if (progress === void 0) throw new RangeError("No reachable position in the requested section");
+        this.seek(progress);
+        return;
+      }
+      this.#run(() => {
+        this.#assertReady();
+        const timeline = this.#timeline;
+        const savedTop = this.scrollTop;
+        const [target] = sectionSeekPositions(timeline, index, this.#maxTop);
+        const desiredTop = target * this.#maxTop;
+        for (const top of /* @__PURE__ */ new Set([desiredTop, Math.floor(desiredTop), Math.ceil(desiredTop)])) {
+          this.#scrollInstantly(top);
+          const position = progressFromScroll(this.scrollTop, this.#maxTop) * timeline.duration;
+          if (currentInterval(timeline, position) !== index) continue;
+          this.#commitScroll();
+          this.#lastFrame = void 0;
+          return;
+        }
+        this.#scrollInstantly(savedTop);
+        throw new RangeError("No reachable position in the requested section");
+      });
+    }
     #scrollInstantly(top) {
       this.scrollTo({ top, behavior: "instant" });
     }
@@ -1544,7 +1666,8 @@ SOFTWARE.
         return;
       }
       const paused = this.#stopPlayback();
-      this.#commitScroll();
+      const position = progressFromScroll(this.scrollTop, this.#maxTop) * this.#timeline.duration;
+      if (!this.#switchTimeline(this.#linearTimeline, position)) this.#commitScroll();
       if (paused && this.#maxTop) this.dispatchEvent(new Event("pause"));
     }
     #commitScroll(options) {
@@ -1554,29 +1677,39 @@ SOFTWARE.
     #commitProgress(progress, { preservePlayPosition = false } = {}) {
       const connection = this.#connection;
       const ready = this.#ready;
-      const duration = this.#timeline.duration;
+      const timeline = this.#timeline;
+      const { duration, closing } = timeline;
       const position = progress * duration;
       if (!preservePlayPosition) this.#playPosition = position;
-      const { current, intervals } = evaluateTimeline(this.#timeline, position);
+      const { current, outgoing, incoming, intervals } = evaluateTimeline(timeline, position);
       const detail = { progress, position, duration, current: this.#entries[current].element };
-      const rootChanged = progress !== this.progress || position !== this.position || detail.current !== this.current;
+      const rootChanged = progress !== this.progress || position !== this.position || duration !== this.duration || detail.current !== this.current;
       if (!rootChanged) return;
       this.#position = detail;
       this.style.setProperty("--progress", progress);
       const currentEntry = this.#entries[current];
-      const [outgoing, incoming] = currentEntry.kind === "transition" ? transitionLayers(currentEntry.type, intervals[current].progress) : [];
+      const [outgoingLayer, incomingLayer] = currentEntry.kind === "transition" ? transitionLayers(currentEntry.type, intervals[current].progress) : [];
       const focused = this.getRootNode().activeElement;
       let moveFocus = false;
       const changed = [];
       for (const [index, entry] of this.#entries.entries()) {
-        const state = intervals[index];
+        const state = intervals[index] ?? { progress: 0, active: false };
         if (setIntervalState(entry.element, entry.duration, state)) changed.push([entry.element, state]);
         if (entry.kind === "section") {
           if (!state.active && entry.element.contains(focused)) moveFocus = true;
-          const layer = index === current - 1 ? outgoing : index === current + 1 ? incoming : void 0;
+          const layer = index === outgoing ? outgoingLayer : index === incoming ? incomingLayer : void 0;
           showSection(entry.element, { ...state, ...layer });
+          const interval = timeline.intervals[index];
+          const wrapped = index === 0 && closing !== void 0 && (incoming === 0 || position === duration);
+          const renderPosition = wrapped ? position - duration : position;
+          let effectPosition = state.progress;
+          if (state.visible && renderPosition < interval.start) {
+            effectPosition = (renderPosition - interval.start) / interval.duration;
+          } else if (state.visible && renderPosition > interval.end) {
+            effectPosition = 1 + (renderPosition - interval.end) / interval.duration;
+          }
           for (const effect of entry.effects) {
-            if (showEffect(effect, state.progress) && effect.element.contains(focused)) moveFocus = true;
+            if (showEffect(effect, state.progress, effectPosition) && effect.element.contains(focused)) moveFocus = true;
           }
         }
       }
@@ -1630,15 +1763,20 @@ SOFTWARE.
           this.#commitScroll();
         }
         if (this.#connection !== connection) return;
-        this.#playPosition = this.position;
         this.#playing = true;
+        if (this.#loop && this.#loopTimeline) this.#switchTimeline(this.#loopTimeline);
+        if (this.#connection !== connection || !this.#playing) return;
+        this.#playPosition = this.position;
         this.#scheduleFrame();
         this.dispatchEvent(new Event("play"));
       });
     }
     pause() {
       this.#run(() => {
-        if (this.#stopPlayback()) this.dispatchEvent(new Event("pause"));
+        const connection = this.#connection;
+        if (!this.#stopPlayback()) return;
+        this.#switchTimeline(this.#linearTimeline);
+        if (this.#connection === connection) this.dispatchEvent(new Event("pause"));
       });
     }
     #stopPlayback() {
@@ -1678,17 +1816,18 @@ SOFTWARE.
       this.#lastFrame = timestamp;
       const duration = this.duration;
       const remaining = duration - this.#playPosition;
+      const looping = this.#loop;
       let advance = elapsed * this.#rate;
-      if (this.#loop) {
+      if (looping) {
         if (!Number.isFinite(advance)) advance = elapsed % (duration / this.#rate) * this.#rate;
         advance %= duration;
       }
-      const target = advance < remaining ? this.#playPosition + advance : this.#loop ? advance - remaining : duration;
+      const target = advance < remaining ? this.#playPosition + advance : looping ? advance - remaining : duration;
       this.#playPosition = target;
       this.#scrollInstantly(target / duration * this.#maxTop);
       this.#commitScroll({ preservePlayPosition: true });
       if (this.#connection !== connection) return;
-      if (!this.#loop && this.progress === 1) {
+      if (!looping && this.progress === 1) {
         this.#stopPlayback();
         this.dispatchEvent(new Event("pause"));
         if (this.#connection === connection) this.dispatchEvent(new Event("ended"));
@@ -1707,7 +1846,6 @@ SOFTWARE.
     if (!customElements.get(name)) customElements.define(name, constructor);
   }
 })();
-
 </script>
 <script id="unroll-hud-runtime">
 /*!
@@ -1988,7 +2126,6 @@ SOFTWARE.
       }
       if (this.#chapters[0]?.section.parentElement !== deck) {
         this.#chapters = [];
-        let start = 0;
         for (const interval of deck.children) {
           if (interval.localName === "unroll-section") {
             const button = this.ownerDocument.createElement("button");
@@ -1998,21 +2135,18 @@ SOFTWARE.
             button.setAttribute("part", "chapter");
             button.setAttribute("aria-label", title ? `${number}. ${title}` : `Chapter ${number}`);
             button.title = title || `Chapter ${number}`;
-            const chapterStart = start;
             button.addEventListener("click", () => {
               if (this.#deck !== deck || !deck.isConnected || !deck.current) return;
               deck.pause();
-              const inset = Math.min(interval.duration / 2, Math.max(interval.duration * 5e-3, 1 / deck.clientHeight));
-              deck.seek(chapterStart === 0 ? 0 : (chapterStart + inset) / deck.duration);
+              deck.seekSection(interval);
             });
             this.#chapters.push({ section: interval, button });
           }
-          start += interval.duration;
         }
         this.#chapterNav.replaceChildren(...this.#chapters.map(({ button }) => button));
       }
       const active = transition ? current.previousElementSibling : current;
-      const incoming = transition ? current.nextElementSibling : null;
+      const incoming = transition ? current.nextElementSibling ?? deck.firstElementChild : null;
       const activeIndex = this.#chapters.findIndex(({ section }) => section === active);
       for (const [index, { section, button }] of this.#chapters.entries()) {
         if (index === activeIndex && !button.hasAttribute("aria-current")) button.setAttribute("aria-current", "step");
@@ -2033,7 +2167,8 @@ SOFTWARE.
       const sectionNumber = this.#renderChapters(deck, current, transition);
       let sectionLabel = "Section";
       if (sectionNumber) {
-        sectionLabel = transition ? `Transition ${sectionNumber}→${sectionNumber + 1}` : `Section ${sectionNumber}`;
+        const next = sectionNumber === this.#chapters.length ? 1 : sectionNumber + 1;
+        sectionLabel = transition ? `Transition ${sectionNumber}→${next}` : `Section ${sectionNumber}`;
       }
       if (this.#sectionLabel.textContent !== sectionLabel) this.#sectionLabel.textContent = sectionLabel;
       for (const control of this.#controls) {
@@ -2071,7 +2206,6 @@ SOFTWARE.
   };
   if (!customElements.get("unroll-hud")) customElements.define("unroll-hud", UnrollHudElement);
 })();
-
 </script>
 </body>
 </html>

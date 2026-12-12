@@ -14,7 +14,7 @@ ES Module では `UnrollViewElement`、`UnrollSectionElement`、`UnrollTransitio
 | `unroll-transition` | `keyframe` | 前のセクション終了からの開始オフセット。画面単位の有限の非正数。既定値 0 |
 | `unroll-transition` | `type` | `fade`（既定）、`slide`、`slide-up`、`slide-down`、`slide-left`、`slide-right`、`scale-in`、`scale-out`、`blur` |
 
-`unroll-view` の直下には `unroll-section` と `unroll-transition` を並べます。セクションは一つ以上必要で、先頭と末尾に置きます。トランジションの直前と直後にはセクションが必要です。隣接するセクションは境界で瞬時に切り替わります。本文や操作要素はセクション内に置きます。直下の空白とコメントは無視され、`unroll-view` の入れ子は検証エラーになります。
+`unroll-view` の直下には `unroll-section` と `unroll-transition` を並べます。先頭にはセクションを置きます。セクション間のトランジションは二つのセクションの間に、ループの折り返しは末尾に置きます。隣接するセクションは境界で瞬時に切り替わります。本文や操作要素はセクション内に置きます。直下の空白とコメントは無視され、`unroll-view` の入れ子は検証エラーになります。
 
 区間の構造、`duration`、`keyframe`、`type`、要素エフェクトの指定は、接続後の初期化時に読み取ります。初期化後にこれらを変更した場合は、ビューを切断して再接続すると再検証されます。`data-progress` は実行中にも更新できます。 [属性から進行を指定する](#属性から進行を指定する)
 
@@ -50,6 +50,22 @@ unroll-section.shared-stacking {
 
 前倒し幅はトランジションの `duration` 以下で、前のセクションの `duration` より小さくしてください。範囲外の指定では `ready` が `RangeError` で拒否されます。 [クロスフェードの作例](../examples/crossfade.html)
 
+### ループの折り返し
+
+セクションが二つ以上あるデッキでは、末尾の `unroll-transition` で最後のセクションから最初のセクションへ切り替えられます。`type`、`keyframe`、`duration` はセクション間と同じ指定です。
+
+```html
+<unroll-view>
+  <unroll-section>最初の場面</unroll-section>
+  <unroll-section>最後の場面</unroll-section>
+  <unroll-transition type="fade" keyframe="-0.5" duration="0.5"></unroll-transition>
+</unroll-view>
+```
+
+`loop = true` で自動再生すると、末尾のトランジションを通って先頭へ戻ります。手動スクロール、停止中の `seek(1)`、`data-progress="1"` では最後のセクションの終端を表示します。
+
+折り返しを含む長さはループ自動再生中の `duration` に反映します。再生の開始・停止やループの切り替えでは、画面単位の `position` を基準にスクロール位置を合わせます。折り返しが最後の章の終端より先へ進んでいれば、停止時は最後の章の終端に戻ります。末尾の指定は初期化時に検証します。 [ケプラーの作例](../examples/kepler.html)
+
 ### 要素エフェクト
 
 組み込みの要素エフェクトはセクション内の HTML 要素に適用されます。インライン SVG 全体に出現・消失を付ける場合は、SVG を囲む HTML 要素に属性を指定できます。
@@ -64,6 +80,8 @@ unroll-section.shared-stacking {
 
 たとえば、長さ 2 の章に入るトランジションが 1 画面分あり、出るトランジションが章の終了後に 0.5 画面分続く場合、章内座標では `-0.5〜1.25` を使えます。0 より前や 1 より後まで伸びるエフェクトは、その範囲でも章内座標で描画します。公開 `progress` と `--progress` は 0〜1 です。
 
+末尾にトランジションがある場合は、その表示範囲を使って最初と最後のセクションの要素エフェクトも検証します。ループ自動再生の折り返しでは、最初のセクションの負のキーフレームと、最後のセクションの 1 より後のキーフレームを描画できます。
+
 ## ルートの JavaScript API
 
 | メンバー | 動作 |
@@ -77,7 +95,7 @@ unroll-section.shared-stacking {
 | `playing` | 自動再生中なら true |
 | `play()` / `pause()` | 再生・停止。停止中に終端から再生すると先頭に戻る |
 | `playbackRate` | 正の有限数。既定値 1（表示領域一画面分 / 秒） |
-| `loop` | 終端から折り返すか。既定値 false |
+| `loop` | 自動再生を折り返す。末尾にトランジションがあれば折り返し時に使う。既定値 false |
 
 例えば長さ 1 のセクション、長さ 0.5 のトランジション、長さ 2 のセクションを並べると、全体の `duration` は 3.5 です。`position` が 1.75 なら、全体の `progress` は 0.5、最後のセクション内の `progress` は 0.125 です。
 
@@ -109,7 +127,7 @@ unroll-section.shared-stacking {
 
 セクションとトランジションは `duration`、`progress`、`active` を持ちます。セクションには表示対象を示す `visible` もあります。トランジション中はその区間だけが active となり、前後のセクションが visible になります。ルートと各区間は CSS の `--progress` で自身の進行位置を公開します。
 
-`progresschange` はバブリングせず、Shadow DOM の境界を越えません。全公開値・CSS・表示を更新してから、変化のあった区間を DOM 順に、最後にルートを通知します。通知中の `seek()`、`seekSection()`、`play()`、`pause()`、`data-progress` の変更による表示更新はその通知の後に呼び出し順で適用します。途中の呼び出しが例外を投げても後続の呼び出しは適用され、最初の例外が元の呼び出し元に投げられます。
+`progresschange` はバブリングせず、Shadow DOM の境界を越えません。全公開値・CSS・表示を更新してから、変化のあった区間を DOM 順に、最後にルートを通知します。通知中の `seek()`、`seekSection()`、`play()`、`pause()`、`data-progress` や `loop` の変更による表示更新はその通知の後に呼び出し順で適用します。途中の呼び出しが例外を投げても後続の呼び出しは適用され、最初の例外が元の呼び出し元に投げられます。
 
 | 発火元 | イベント | 内容 |
 | --- | --- | --- |

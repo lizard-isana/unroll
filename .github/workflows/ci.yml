@@ -19,7 +19,7 @@ jobs:
       - name: Verify generated files
         run: |
           npm run build:pages
-          git diff --exit-code -- dist/unroll.js dist/unroll-hud.js examples/basic-standalone.html examples/tour.html
+          git diff --exit-code -- dist/unroll.js dist/unroll-hud.js examples/basic-standalone.html examples/kepler.html examples/tour.html
       - run: npx playwright install --with-deps chromium firefox webkit
       - run: npm run test:browser
       - run: npm run test:pages

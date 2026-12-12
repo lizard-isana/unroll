@@ -26,7 +26,7 @@ Unroll は、スクロール位置をタイムライン上の進行位置に変�
 | Duration | Section や Transition の長さ。`duration="1"` は `unroll-view` の表示領域の高さ一つ分のスクロール距離に相当する |
 | Progress | 進行位置を表す 0〜1 の値。`view.progress` は全体、各 Section や Transition の `progress` はその区間内の進行率 |
 
-Unroll のタイムラインは Section で始まり、Section で終わる構造が必要です。各区間の `duration` は全体の中でその区間に割り当てる長さを決めます。要素エフェクトの `data-unroll-duration` は Section 内の進行量です。例えば、Section の `duration="2"` の中で `data-unroll-duration="0.1"` を指定すると、効果に使うスクロール距離は 0.2 画面分に相当します。 [マークアップと属性の詳細](docs/api.md#マークアップ)
+Unroll のタイムラインは Section で始まります。末尾に Transition を置くと、ループ自動再生中に最後の Section から最初の Section への切り替えに使えます。各区間の `duration` は全体の中でその区間に割り当てる長さを決めます。要素エフェクトの `data-unroll-duration` は Section 内の進行量です。例えば、Section の `duration="2"` の中で `data-unroll-duration="0.1"` を指定すると、効果に使うスクロール距離は 0.2 画面分に相当します。 [マークアップと属性の詳細](docs/api.md#マークアップ)
 
 切り替え中は `view.current` が Transition を指し、その Transition 自身の進行率が変わります。負の `keyframe` で切り替えを前倒しすると、前の Section の進行率も `1` まで進み続けます。次の Section の進行率は切り替えが終わるまで `0` です。 [セクション間トランジション](docs/api.md#セクション間トランジション)
 

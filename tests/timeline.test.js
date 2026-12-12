@@ -80,6 +80,38 @@ test('transition keyframes must leave room for the preceding section and reach i
   }
 });
 
+test('a closing transition overlaps the last section and arrives at the first frame', () => {
+  const timeline = buildTimeline([section(1), section(1), { ...transition(0.75), keyframe: -0.25 }]);
+  assert.equal(timeline.duration, 2.5);
+  assert.equal(timeline.closing, 2);
+  const cases = [
+    [1.5, 1, [1, 0.5, 0], [1]],
+    [1.75, 2, [0, 0.75, 0], [0, 1]],
+    [1.875, 2, [0, 0.875, 1 / 6], [0, 1]],
+    [2.125, 2, [0, 1, 0.5], [0, 1]],
+    [2.5, 0, [0, 1, 1], [0]],
+  ];
+  for (const [position, current, progress, visible] of [...cases, ...cases.toReversed()]) {
+    const state = evaluateTimeline(timeline, position);
+    assert.equal(state.current, current);
+    assert.deepEqual(state.intervals.map(interval => interval.progress), progress);
+    assert.deepEqual(state.intervals.flatMap((interval, index) => interval.visible ? [index] : []), visible);
+  }
+  const middle = evaluateTimeline(timeline, 2.125);
+  assert.deepEqual([middle.outgoing, middle.incoming], [1, 0]);
+});
+
+test('a closing transition accepts the default offset and zero duration', () => {
+  const timeline = buildTimeline([section(1), section(1), transition(0.5)]);
+  assert.equal(evaluateTimeline(timeline, 2).current, 2);
+  assert.equal(evaluateTimeline(timeline, 2).intervals[1].progress, 1);
+  assert.equal(evaluateTimeline(timeline, 2.5).current, 0);
+  const instant = buildTimeline([section(1), section(1), transition(0)]);
+  assert.equal(evaluateTimeline(instant, 1.999).current, 1);
+  assert.equal(evaluateTimeline(instant, 2).current, 0);
+  assert.equal(evaluateTimeline(instant, 2).intervals[2].progress, 1);
+});
+
 test('duration defaults and invalid values or structure', () => {
   assert.equal(parseDuration(null, 'section'), 1);
   assert.equal(parseDuration(null, 'transition'), 1);

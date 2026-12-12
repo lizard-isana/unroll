@@ -121,6 +121,227 @@ for (const [name, engine] of Object.entries({ chromium, firefox, webkit })) {
       assert.equal(native[1], 'night');
     }));
 
+    test('the Kepler charts move through their overlapping exit transitions', () => inPage(async page => {
+      await page.route(/^https?:\/\//, route => route.abort());
+      const errors = [];
+      page.on('pageerror', error => errors.push(error.message));
+      await page.goto(new URL('examples/kepler.html', root).href);
+      const deck = page.locator('#deck');
+      const traces = await deck.evaluate(async view => {
+        await view.ready;
+        view.setAttribute('data-progress', '0');
+        const trace = [
+          ['title', section => section.querySelector('canvas').toDataURL()],
+          ['ptolemy', section => section.querySelector('canvas').toDataURL()],
+          ['copernicus', section => getComputedStyle(section.querySelector('.arm')).rotate],
+          ['law1', section => section.querySelector('canvas').toDataURL()],
+        ].map(([id, drawing]) => {
+          const section = document.getElementById(id);
+          const transition = section.nextElementSibling;
+          view.seekSection(section);
+          const end = view.position + (1 - section.progress) * section.duration;
+          const start = end - transition.duration;
+          const offsets = [0.15, 0.55, 0.97, 0.55, 0.15];
+          const frames = offsets.map(offset => {
+            view.seek((start + offset * transition.duration) / view.duration);
+            return [view.current.id, section.visible, section.progress, drawing(section)];
+          });
+          return {
+            transition: transition.id,
+            frames: frames.map(frame => frame.slice(0, 3)),
+            uniqueDrawings: new Set(frames.slice(0, 3).map(frame => frame[3])).size,
+            rewinds: frames[3][3] === frames[1][3] && frames[4][3] === frames[0][3],
+          };
+        });
+        view.seek(0);
+        view.removeAttribute('data-progress');
+        return trace;
+      });
+      for (const { transition, frames, uniqueDrawings, rewinds } of traces) {
+        assert.ok(frames.every(([current, visible]) => current === transition && visible), transition);
+        const [early, middle, late] = frames.map(frame => frame[2]);
+        assert.ok(0 < early && early < middle && middle < late && late < 1 && late > 0.98, transition);
+        assert.equal(uniqueDrawings, 3, transition);
+        assert.equal(rewinds, true, transition);
+      }
+
+      const chapters = page.getByRole('navigation', { name: '章へ移動' });
+      for (const [title, id] of [
+        ['円という信仰', 'ptolemy'], ['コペルニクス', 'copernicus'], ['ティコ・ブラーエ', 'tycho'],
+        ['第1法則', 'law1'], ['第3法則', 'law3'],
+      ]) {
+        await chapters.getByRole('button', { name: new RegExp(title + '$') }).click();
+        assert.equal(await deck.evaluate(view => view.current.id), id);
+      }
+      await chapters.getByRole('button', { name: /ケプラーの法則$/ }).click();
+      await page.locator('#step').click();
+      await page.keyboard.press('ArrowRight');
+      await page.waitForFunction(() => {
+        const view = document.querySelector('#deck');
+        return view.current.id === 'title' && view.position > 0.89 && view.position < 0.9;
+      });
+      await page.keyboard.press('ArrowRight');
+      await page.waitForFunction(() => {
+        const view = document.querySelector('#deck');
+        return view.current.id === 'ptolemy' && view.position > 1.5;
+      });
+      await page.locator('#step').click();
+      await page.getByRole('button', { name: 'ループ再生' }).click();
+      await deck.evaluate(view => view.seek(1));
+      assert.equal(await deck.evaluate(view => view.current.id), 'finale');
+      await deck.evaluate(view => {
+        view.seek(0.97);
+        view.play();
+        view.seek(0.99);
+      });
+      assert.equal(await deck.evaluate(view => view.current.id), 't-finale-title');
+      assert.equal(await page.locator('#now-title').textContent(), '→ ケプラーの法則');
+      await deck.evaluate(view => view.pause());
+      await page.getByRole('button', { name: 'ループ再生' }).click();
+      assert.equal(await deck.evaluate(view => view.current.id), 'finale');
+      assert.deepEqual(errors, []);
+    }));
+
+    test('a closing transition leaves the manual endpoint intact and supports effects and HUD during playback', () => inPage(async page => {
+      await page.addScriptTag({ url: base + '/dist/unroll-hud.js' });
+      await page.evaluate(async html => {
+        document.body.innerHTML = html + '<unroll-hud for="deck"></unroll-hud>';
+        await document.querySelector('#deck').ready;
+      }, deck(`<unroll-section id="first" data-title="Opening">
+          <p data-unroll-keyframe="-0.5" data-unroll-duration="0.5">Opening</p>
+        </unroll-section><unroll-section id="last" data-title="Closing">
+          <p data-unroll-keyframe="0 1.125" data-unroll-duration="0 0.25">Closing</p>
+        </unroll-section><unroll-transition id="wrap" keyframe="-0.25" duration="0.75"></unroll-transition>`));
+      const hud = page.locator('unroll-hud');
+      const view = page.locator('#deck');
+      const chapters = hud.getByRole('navigation', { name: 'Chapters' });
+      const toggle = hud.getByRole('button', { name: 'Loop' });
+      const opening = chapters.getByRole('button', { name: '1. Opening' });
+      const closing = chapters.getByRole('button', { name: '2. Closing' });
+      await toggle.click();
+      await view.evaluate(deck => { deck.scrollTop = deck.scrollHeight; });
+      await page.waitForFunction(() => document.querySelector('#deck').progress === 1);
+      assert.deepEqual(await view.evaluate(deck => [
+        deck.progress, deck.duration, deck.current.id, deck.current.progress, deck.lastElementChild.progress,
+      ]), [1, 2, 'last', 1, 0]);
+      assert.equal(await view.evaluate(deck => {
+        deck.setAttribute('data-progress', '1');
+        return deck.current.id;
+      }), 'last');
+      await view.evaluate(deck => {
+        deck.removeAttribute('data-progress');
+        window.requestAnimationFrame = () => 1;
+        window.cancelAnimationFrame = () => {};
+        deck.seek(0.5);
+        deck.play();
+        deck.seek(0.9);
+      });
+      assert.equal(await hud.getByText('Transition 2→1', { exact: true }).isVisible(), true);
+      assert.equal(await opening.getAttribute('data-incoming'), '');
+      assert.equal(await closing.getAttribute('aria-current'), 'step');
+      const states = await view.evaluate(deck => {
+        const [first, last, wrap] = deck.children;
+        const read = progress => {
+          deck.seek(progress);
+          return {
+            current: deck.current.id,
+            progress: [first.progress, last.progress, wrap.progress],
+            active: [first.active, last.active, wrap.active],
+            layers: [first, last].map(section => {
+              const layer = section.shadowRoot.querySelector('.layer');
+              return [section.visible, layer.inert, layer.style.zIndex];
+            }),
+            opacity: [first, last].map(section => Number(getComputedStyle(section.querySelector('p')).opacity)),
+          };
+        };
+        return [0, 0.75, 0.9, 1, 0.9, 0.75].map(read);
+      });
+      assert.equal(states[1].current, 'wrap');
+      assert.equal(states[1].progress[1], 0.875);
+      assert.deepEqual(states[2].active, [false, false, true]);
+      assert.deepEqual(states[2].layers, [[true, true, '1'], [true, true, '']]);
+      assert.deepEqual(states[2].opacity, [0.5, 0.5]);
+      assert.deepEqual(states[3].active, [true, false, false]);
+      assert.deepEqual(states[3].layers, states[0].layers);
+      assert.deepEqual(states[3].progress, [0, 1, 1]);
+      assert.deepEqual(states[4], states[2]);
+      assert.deepEqual(states[5], states[1]);
+      const paused = await view.evaluate(deck => {
+        deck.seek(0.9);
+        deck.pause();
+        return [deck.current.id, deck.position, deck.duration, deck.loop, deck.playing];
+      });
+      assert.deepEqual(paused, ['last', 2, 2, true, false]);
+      await closing.click();
+      assert.equal(await view.evaluate(deck => deck.current.id), 'last');
+      await opening.click();
+      assert.equal(await view.evaluate(deck => deck.position), 0);
+      const queued = await view.evaluate(deck => {
+        deck.setAttribute('data-progress', '0');
+        const ready = deck.ready;
+        deck.addEventListener('progresschange', () => {
+          deck.loop = false;
+          deck.seekSection(deck.querySelector('#last'));
+        }, { once: true });
+        deck.seek(0.3);
+        return [deck.current.id, deck.loop, deck.duration, deck.ready === ready];
+      });
+      assert.deepEqual(queued, ['last', false, 2, true]);
+    }));
+
+    test('autoplay draws the closing transition before jumping the scroll position to the first section', () => inPage(async page => {
+      const result = await page.evaluate(async html => {
+        document.body.innerHTML = html;
+        const deck = document.querySelector('#deck');
+        deck.loop = true;
+        await deck.ready;
+        let pending;
+        let now = 100;
+        window.requestAnimationFrame = callback => { pending = callback; return 1; };
+        window.cancelAnimationFrame = () => { pending = undefined; };
+        const frame = elapsed => {
+          const callback = pending;
+          pending = undefined;
+          callback?.(now += elapsed);
+        };
+        let ended = 0;
+        deck.addEventListener('ended', () => { ended++; });
+        const read = () => [deck.current.id, deck.position, deck.scrollTop, deck.playing, ended];
+        deck.seek(0.75);
+        deck.play();
+        frame(0);
+        frame(375);
+        const entering = read();
+        frame(500);
+        const finishing = read();
+        frame(250);
+        const wrapped = read();
+        deck.seek(0.9);
+        deck.scrollTop = 910;
+        frame(16);
+        const manual = read();
+        deck.seek(0.875);
+        deck.play();
+        deck.seek(0.9);
+        deck.setAttribute('data-progress', '');
+        const attribute = read();
+        deck.removeAttribute('data-progress');
+        deck.seek(0.875);
+        deck.play();
+        deck.seek(0.9);
+        deck.loop = false;
+        const disabled = read();
+        frame(0);
+        return [entering, finishing, wrapped, manual, attribute, disabled, read()];
+      }, deck(`<unroll-section id="first">Opening</unroll-section><unroll-section id="last">Closing</unroll-section>
+        <unroll-transition id="wrap" keyframe="-0.25" duration="0.75"></unroll-transition>`));
+      assert.deepEqual(result, [
+        ['wrap', 1.875, 750, true, 0], ['wrap', 2.375, 950, true, 0],
+        ['first', 0.125, 50, true, 0], ['last', 2, 800, false, 0], ['last', 2, 0, false, 0],
+        ['last', 2, 800, true, 0], ['last', 2, 800, false, 1],
+      ]);
+    }));
+
     test('extended keyframes are validated against the actual neighboring transitions', () => inPage(async page => {
       const result = await page.evaluate(async () => {
         const cases = [
@@ -1029,6 +1250,62 @@ for (const [name, engine] of Object.entries({ chromium, firefox, webkit })) {
         assert.equal(await deck.evaluate(deck => deck.current.dataset.title), '区間の指定');
         assert.equal(await page.locator('#now-title').textContent(), '区間の指定');
 
+        await page.locator('#chapters').getByRole('button', { name: /クロスフェード$/ }).click();
+        assert.equal(await deck.evaluate(deck => deck.current.id), 'crossfade-section');
+        const crossfade = await deck.evaluate(view => {
+          const section = view.querySelector('#crossfade-section');
+          const disc = section.querySelector('.crossfade-disc');
+          const transition = section.nextElementSibling;
+          const next = transition.nextElementSibling;
+          const copies = [section.querySelector('.copy'), next.querySelector('.copy')];
+          const [specimen, meter] = next.querySelectorAll('.specimen');
+          const start = view.position - section.progress * section.duration;
+          const fadeStart = start + section.duration + Number(transition.getAttribute('keyframe'));
+          const timeline = document.querySelector('#timeline').getBoundingClientRect();
+          const segment = document.querySelector('#timeline .segment.overlap');
+          const bounds = segment.getBoundingClientRect();
+          view.setAttribute('data-progress', String(view.progress));
+          const frames = [-0.1, 0.24, 0.45, 0.55, 0.45, 0.24].map(offset => {
+            view.seek((fadeStart + offset) / view.duration);
+            return {
+              current: view.current.id,
+              discLeft: parseFloat(getComputedStyle(disc).left),
+              visible: [section.visible, next.visible],
+              opacity: Number(getComputedStyle(specimen).opacity),
+              meterOpacity: Number(getComputedStyle(meter).opacity),
+              copyOpacity: copies.map(copy => Number(getComputedStyle(copy).opacity)),
+              segmentCurrent: segment.hasAttribute('data-current'),
+            };
+          });
+          view.removeAttribute('data-progress');
+          return {
+            frames,
+            startError: Math.abs(bounds.left - timeline.left - timeline.width * fadeStart / view.duration),
+            widthError: Math.abs(bounds.width - timeline.width * transition.duration / view.duration),
+            markerWidth: parseFloat(getComputedStyle(segment, '::before').width),
+            segmentWidth: bounds.width,
+          };
+        });
+        const [beforeFade, earlyFade, lateFade, afterFade, rewoundLateFade, rewoundEarlyFade] = crossfade.frames;
+        assert.equal(beforeFade.current, 'crossfade-section');
+        assert.equal(beforeFade.copyOpacity[0], 1);
+        assert.equal(earlyFade.current, 'crossfade-to-css-progress');
+        assert.deepEqual(earlyFade.visible, [true, true]);
+        assert.equal(earlyFade.segmentCurrent, true);
+        assert.ok(earlyFade.discLeft > beforeFade.discLeft && lateFade.discLeft > earlyFade.discLeft);
+        assert.ok(earlyFade.opacity > 0 && lateFade.opacity > earlyFade.opacity && lateFade.opacity < 1);
+        assert.equal(earlyFade.meterOpacity, 0);
+        assert.deepEqual(earlyFade.copyOpacity, [0, 0]);
+        assert.equal(afterFade.current, 'css-progress');
+        assert.deepEqual(afterFade.visible, [false, true]);
+        assert.equal(afterFade.opacity, 1);
+        assert.equal(afterFade.meterOpacity, 1);
+        assert.equal(afterFade.copyOpacity[1], 1);
+        assert.deepEqual(rewoundLateFade, lateFade);
+        assert.deepEqual(rewoundEarlyFade, earlyFade);
+        assert.ok(crossfade.startError < 1 && crossfade.widthError < 1);
+        assert.ok(Math.abs(crossfade.markerWidth - crossfade.segmentWidth) < 1);
+
         await page.locator('#chapters').getByRole('button', { name: /イベント$/ }).click();
         const events = await deck.evaluate(async deck => {
           deck.seek(deck.progress + 0.05);
@@ -1049,8 +1326,7 @@ for (const [name, engine] of Object.entries({ chromium, firefox, webkit })) {
         await page.locator('#chapters').getByRole('button', { name: /AIとヒトが共につくる$/ }).click();
         const collaboration = await deck.evaluate(view => {
           const section = view.querySelector('#collaboration');
-          const entries = [...view.children];
-          const start = entries.slice(0, entries.indexOf(section)).reduce((sum, entry) => sum + entry.duration, 0);
+          const start = view.position - section.progress * section.duration;
           const draft = section.querySelector('.collab-draft');
           const headlines = [...draft.querySelectorAll('.collab-headline')];
           const position = section.querySelector('.collab-position');
@@ -1094,6 +1370,53 @@ for (const [name, engine] of Object.entries({ chromium, firefox, webkit })) {
           return [deck.current.dataset.title, getComputedStyle(stamp).visibility, stamp.inert];
         });
         assert.deepEqual(end, ['おわりに', 'visible', false]);
+
+        const loop = hud.getByRole('button', { name: 'ループ再生' });
+        const closingSegment = page.locator('#timeline [data-closing]');
+        assert.equal(await closingSegment.getAttribute('hidden'), '');
+        await deck.evaluate(view => view.seekSection(view.querySelector('#timeline-section')));
+        await loop.click();
+        assert.equal(await closingSegment.getAttribute('hidden'), '');
+        await deck.evaluate(view => {
+          view.seek(1);
+          if (view.current.id !== 'finale') throw new Error('Manual endpoint moved to the first section');
+          view.seekSection(view.querySelector('#timeline-section'));
+          view.play();
+        });
+        await page.waitForFunction(() => !document.querySelector('#timeline [data-closing]').hidden);
+        const closing = await deck.evaluate(view => {
+          const wrap = view.querySelector('#finale-to-intro');
+          const timeline = document.querySelector('#timeline').getBoundingClientRect();
+          const segment = document.querySelector('#timeline [data-closing]').getBoundingClientRect();
+          view.seek(1 - wrap.duration / (2 * view.duration));
+          const intro = view.querySelector('#intro');
+          return {
+            current: view.current.id,
+            visible: [view.querySelector('#finale').visible, intro.visible],
+            opacity: Number(intro.shadowRoot.querySelector('.layer').style.opacity),
+            widthError: Math.abs(segment.width - timeline.width * wrap.duration / view.duration),
+            endError: Math.abs(segment.right - timeline.right),
+          };
+        });
+        assert.equal(closing.current, 'finale-to-intro');
+        assert.deepEqual(closing.visible, [true, true]);
+        assert.ok(Math.abs(closing.opacity - 0.5) < 0.01);
+        assert.ok(closing.widthError < 1 && closing.endError < 1);
+        assert.equal(await page.locator('#now-title').textContent(), '→ はじめに');
+        assert.equal(await page.locator('#chapters button[aria-current]').getAttribute('title'), 'おわりに');
+        assert.equal(await closingSegment.getAttribute('data-current'), '');
+        await deck.evaluate(view => {
+          view.seek(1 - view.lastElementChild.duration / (2 * view.duration));
+          view.playbackRate = 2;
+        });
+        await page.waitForFunction(() => {
+          const view = document.querySelector('#deck');
+          return view.current.id === 'intro' && view.progress < 0.04 && view.playing;
+        });
+        await deck.evaluate(view => { view.pause(); view.seek(1); });
+        assert.equal(await closingSegment.getAttribute('hidden'), '');
+        assert.equal(await deck.evaluate(view => view.current.id), 'finale');
+        assert.equal(await loop.getAttribute('aria-pressed'), 'true');
         assert.deepEqual(requests.filter(request => request !== url), []);
         assert.deepEqual(errors, []);
       });

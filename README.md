@@ -103,6 +103,8 @@ HTTP で配信する場合は、リポジトリの `src/` を配置し、最小�
 
 `<unroll-transition type="fade" keyframe="-0.2" duration="0.4">` とすると、前の章の終わりより 0.2 画面分早くフェードを始めます。章内の動きもフェードと一緒に進みます。 [クロスフェードの作例](examples/crossfade.html)
 
+最後の章の後に `<unroll-transition>` を置くと、自動再生のループ時に最後から最初の章へ切り替えられます。 [折り返しの指定方法](docs/api.md#ループの折り返し)
+
 ### セクション内の要素に適用する
 
 段落や図などの HTML 要素に、効果名を `data-unroll-transition`、開始位置を `data-unroll-keyframe` で指定します。次の段落は、セクション内の進行が `0.2` に達すると 40px 下から現れ始めます。

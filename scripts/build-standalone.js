@@ -3,10 +3,8 @@ import { fileURLToPath } from 'node:url';
 import { build } from 'esbuild';
 
 const root = new URL('../', import.meta.url);
-const tourFile = new URL('examples/tour.html', root);
-const [source, tour, script, hud, { outputFiles }] = await Promise.all([
+const [source, script, hud, { outputFiles }] = await Promise.all([
   readFile(new URL('examples/basic.html', root), 'utf8'),
-  readFile(tourFile, 'utf8'),
   readFile(new URL('dist/unroll.js', root), 'utf8'),
   readFile(new URL('dist/unroll-hud.js', root), 'utf8'),
   build({
@@ -34,11 +32,14 @@ const standalone = source
 
 await writeFile(new URL('examples/basic-standalone.html', root), `${standalone}\n<script>\n${script.trimEnd()}\n</script>\n`);
 
-// Keep the feature tour usable with a single HTML file.
-let standaloneTour = tour;
-for (const [id, bundle] of [['unroll-runtime', script], ['unroll-hud-runtime', hud]]) {
-  const runtime = new RegExp(`(<script id="${id}">\\r?\\n)[\\s\\S]*?(^[ \\t]*</script>)`, 'm');
-  if (!runtime.test(standaloneTour)) throw new Error(`Expected <script id="${id}"> in examples/tour.html`);
-  standaloneTour = standaloneTour.replace(runtime, (_, open, close) => `${open}${bundle.trimEnd()}\n${close}`);
+// Refresh the embedded runtimes in the self-contained examples.
+for (const name of ['tour', 'kepler']) {
+  const file = new URL(`examples/${name}.html`, root);
+  let standalone = await readFile(file, 'utf8');
+  for (const [id, bundle] of [['unroll-runtime', script], ['unroll-hud-runtime', hud]]) {
+    const runtime = new RegExp(`(<script id="${id}">\\r?\\n)[\\s\\S]*?(^[ \\t]*</script>)`, 'm');
+    if (!runtime.test(standalone)) throw new Error(`Expected <script id="${id}"> in examples/${name}.html`);
+    standalone = standalone.replace(runtime, (_, open, close) => `${open}${bundle.trimEnd()}\n${close}`);
+  }
+  await writeFile(file, standalone);
 }
-await writeFile(tourFile, standaloneTour);

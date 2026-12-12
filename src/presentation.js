@@ -1,4 +1,4 @@
-import { buildTimeline, clamp01, evaluateTimeline, parseDuration, parseNumber, parseTransitionKeyframe, progressFromScroll } from './timeline.js';
+import { buildTimeline, clamp01, currentInterval, evaluateTimeline, parseDuration, parseNumber, parseTransitionKeyframe, progressFromScroll } from './timeline.js';
 import { releaseSection, setIntervalState, showSection, UnrollSectionElement } from './section.js';
 import { readTransitionType, transitionLayers, UnrollTransitionElement } from './transition.js';
 import { collectEffects, releaseEffect, showEffect } from './effects.js';
@@ -6,6 +6,14 @@ import { collectEffects, releaseEffect, showEffect } from './effects.js';
 const scrollKeys = new Set(['ArrowUp', 'ArrowDown', 'PageUp', 'PageDown', 'Home', 'End', ' ']);
 const emptyPosition = { position: 0, progress: 0, duration: 0, current: null };
 const progressAttribute = 'data-progress';
+
+function sectionSeekPositions(timeline, index, maxTop = 0) {
+  const { duration } = timeline;
+  const { start, activeEnd, duration: length } = timeline.intervals[index];
+  const pixel = maxTop ? duration / maxTop : 0;
+  const inset = Math.min((activeEnd - start) / 2, Math.max(length * 0.005, pixel));
+  return [start === 0 ? 0 : (start + inset) / duration, start / duration, activeEnd / duration];
+}
 
 function pendingReady() {
   // Promise.withResolvers is avoided to keep Safari releases before 17.4 working.
@@ -47,6 +55,8 @@ export class UnrollViewElement extends HTMLElement {
   #stage;
   #entries = [];
   #timeline;
+  #linearTimeline;
+  #loopTimeline;
   #ready = pendingReady();
   #connection;
   #maxTop = 0;
@@ -109,7 +119,15 @@ export class UnrollViewElement extends HTMLElement {
     this.#rate = rate;
   }
   get loop() { return this.#loop; }
-  set loop(loop) { this.#loop = Boolean(loop); }
+  set loop(loop) {
+    const enabled = Boolean(loop);
+    if (enabled === this.#loop) return;
+    this.#loop = enabled;
+    if (!this.#loopTimeline) return;
+    this.#run(() => {
+      if (this.#playing) this.#switchTimeline(enabled ? this.#loopTimeline : this.#linearTimeline);
+    });
+  }
 
   attributeChangedCallback(name, previous, value) {
     if (previous !== value) this.#run(() => this.#updateProgressAttribute(value));
@@ -127,9 +145,11 @@ export class UnrollViewElement extends HTMLElement {
     }
 
     const requested = parseNumber(value.trim());
+    const current = this.#timeline === this.#linearTimeline
+      ? this.progress : clamp01(this.position / this.#linearTimeline.duration);
     this.#attributeProgress = Number.isFinite(requested)
       ? clamp01(requested)
-      : previous ?? this.#savedProgress ?? this.progress;
+      : previous ?? this.#savedProgress ?? current;
     if (!this.#timeline) return;
 
     if (previous !== undefined) {
@@ -138,6 +158,7 @@ export class UnrollViewElement extends HTMLElement {
     }
     const connection = this.#connection;
     const paused = this.#stopPlayback();
+    this.#timeline = this.#linearTimeline;
     this.#measure();
     if (paused && this.#connection === connection) this.dispatchEvent(new Event('pause'));
   }
@@ -174,6 +195,8 @@ export class UnrollViewElement extends HTMLElement {
     const reset = this.#resetPosition();
     this.#entries = [];
     this.#timeline = undefined;
+    this.#linearTimeline = undefined;
+    this.#loopTimeline = undefined;
     this.#notifyProgress(undefined, ...reset);
     if (paused && !this.#connection) this.dispatchEvent(new Event('pause'));
   }
@@ -182,17 +205,21 @@ export class UnrollViewElement extends HTMLElement {
     try {
       const entries = readEntries(this);
       const timeline = buildTimeline(entries);
+      const closing = timeline.intervals[timeline.closing];
       for (const [index, entry] of entries.entries()) {
         if (entry.kind !== 'section') continue;
         const { start, end, duration } = timeline.intervals[index];
         const before = timeline.intervals[index - 1];
         const after = timeline.intervals[index + 1];
         entry.effects = collectEffects(entry.element, {
-          min: before?.kind === 'transition' ? (before.start - start) / duration : 0,
+          min: index === 0 && closing ? (closing.start - closing.end) / duration
+            : before?.kind === 'transition' ? (before.start - start) / duration : 0,
           max: after?.kind === 'transition' ? 1 + (after.end - end) / duration : 1,
         });
       }
-      this.#timeline = timeline;
+      this.#loopTimeline = closing ? timeline : undefined;
+      this.#linearTimeline = closing ? buildTimeline(entries.slice(0, -1)) : timeline;
+      this.#timeline = this.#linearTimeline;
       this.#entries = entries;
     } catch (error) {
       this.#ready.status = 'rejected';
@@ -229,7 +256,15 @@ export class UnrollViewElement extends HTMLElement {
     this.#measure();
   }
 
-  #measure() {
+  #switchTimeline(timeline, position = this.position) {
+    if (timeline === this.#timeline) return false;
+    this.#timeline = timeline;
+    this.#lastFrame = undefined;
+    this.#measure(clamp01(position / timeline.duration));
+    return true;
+  }
+
+  #measure(restoreProgress) {
     // Measure with the fixed layout enabled. A failed measurement restores document flow.
     this.#layoutStyle.removeAttribute('media');
     const height = this.clientHeight;
@@ -248,7 +283,7 @@ export class UnrollViewElement extends HTMLElement {
       return;
     }
 
-    const savedProgress = this.#maxTop ? this.progress : this.#savedProgress;
+    const savedProgress = restoreProgress ?? (this.#maxTop ? this.progress : this.#savedProgress);
     const trackHeight = Math.min(Number.MAX_VALUE, height * (this.#timeline.duration + 1));
     this.#track.style.height = `${trackHeight}px`;
     const savedTop = this.scrollTop;
@@ -270,8 +305,10 @@ export class UnrollViewElement extends HTMLElement {
       this.#releaseLayout();
       return;
     }
-    this.#savedProgress = this.progress;
+    this.#savedProgress = this.duration === this.#linearTimeline.duration
+      ? this.progress : clamp01(this.position / this.#linearTimeline.duration);
     const paused = this.#stopPlayback();
+    this.#timeline = this.#linearTimeline;
     this.#ready = pendingReady();
     const connection = this.#connection;
     this.#notifyProgress(connection, ...this.#resetPosition());
@@ -330,33 +367,25 @@ export class UnrollViewElement extends HTMLElement {
     this.#assertReady();
     const index = this.#entries.findIndex(entry => entry.kind === 'section' && entry.element === section);
     if (index < 0) throw new TypeError('seekSection requires an unroll-section in this view');
-    const timeline = this.#timeline;
-    const { duration } = timeline;
-    const { start, activeEnd } = timeline.intervals[index];
-    const contains = progress => {
-      const position = progress * duration;
-      return position >= start && (position < activeEnd || (position === duration && activeEnd === duration));
-    };
-    const target = maxTop => {
-      const inset = Math.min((activeEnd - start) / 2, Math.max(section.duration * 0.005, maxTop ? duration / maxTop : 0));
-      return start === 0 ? 0 : (start + inset) / duration;
-    };
-
     if (this.hasAttribute(progressAttribute)) {
-      const progress = [target(0), start / duration, activeEnd / duration].find(contains);
+      const timeline = this.#linearTimeline;
+      const progress = sectionSeekPositions(timeline, index)
+        .find(value => currentInterval(timeline, value * timeline.duration) === index);
       if (progress === undefined) throw new RangeError('No reachable position in the requested section');
       this.seek(progress);
       return;
     }
     this.#run(() => {
       this.#assertReady();
-      if (this.#timeline !== timeline) throw new DOMException('Unroll timeline has changed', 'InvalidStateError');
+      const timeline = this.#timeline;
       const savedTop = this.scrollTop;
-      const desiredTop = target(this.#maxTop) * this.#maxTop;
+      const [target] = sectionSeekPositions(timeline, index, this.#maxTop);
+      const desiredTop = target * this.#maxTop;
       // Browsers may round the preferred position to either side of a very short section.
       for (const top of new Set([desiredTop, Math.floor(desiredTop), Math.ceil(desiredTop)])) {
         this.#scrollInstantly(top);
-        if (!contains(progressFromScroll(this.scrollTop, this.#maxTop))) continue;
+        const position = progressFromScroll(this.scrollTop, this.#maxTop) * timeline.duration;
+        if (currentInterval(timeline, position) !== index) continue;
         this.#commitScroll();
         this.#lastFrame = undefined;
         return;
@@ -378,7 +407,8 @@ export class UnrollViewElement extends HTMLElement {
       return;
     }
     const paused = this.#stopPlayback();
-    this.#commitScroll();
+    const position = progressFromScroll(this.scrollTop, this.#maxTop) * this.#timeline.duration;
+    if (!this.#switchTimeline(this.#linearTimeline, position)) this.#commitScroll();
     if (paused && this.#maxTop) this.dispatchEvent(new Event('pause'));
   }
 
@@ -390,35 +420,39 @@ export class UnrollViewElement extends HTMLElement {
   #commitProgress(progress, { preservePlayPosition = false } = {}) {
     const connection = this.#connection;
     const ready = this.#ready;
-    const duration = this.#timeline.duration;
+    const timeline = this.#timeline;
+    const { duration, closing } = timeline;
     const position = progress * duration;
     if (!preservePlayPosition) this.#playPosition = position;
-    const { current, intervals } = evaluateTimeline(this.#timeline, position);
+    const { current, outgoing, incoming, intervals } = evaluateTimeline(timeline, position);
     const detail = { progress, position, duration, current: this.#entries[current].element };
-    const rootChanged = progress !== this.progress || position !== this.position || detail.current !== this.current;
+    const rootChanged = progress !== this.progress || position !== this.position ||
+      duration !== this.duration || detail.current !== this.current;
     if (!rootChanged) return;
     this.#position = detail;
     this.style.setProperty('--progress', progress);
 
     const currentEntry = this.#entries[current];
-    const [outgoing, incoming] = currentEntry.kind === 'transition'
+    const [outgoingLayer, incomingLayer] = currentEntry.kind === 'transition'
       ? transitionLayers(currentEntry.type, intervals[current].progress) : [];
     const focused = this.getRootNode().activeElement;
     let moveFocus = false;
     const changed = [];
     for (const [index, entry] of this.#entries.entries()) {
-      const state = intervals[index];
+      const state = intervals[index] ?? { progress: 0, active: false };
       if (setIntervalState(entry.element, entry.duration, state)) changed.push([entry.element, state]);
       if (entry.kind === 'section') {
         if (!state.active && entry.element.contains(focused)) moveFocus = true;
-        const layer = index === current - 1 ? outgoing : index === current + 1 ? incoming : undefined;
+        const layer = index === outgoing ? outgoingLayer : index === incoming ? incomingLayer : undefined;
         showSection(entry.element, { ...state, ...layer });
-        const interval = this.#timeline.intervals[index];
+        const interval = timeline.intervals[index];
+        const wrapped = index === 0 && closing !== undefined && (incoming === 0 || position === duration);
+        const renderPosition = wrapped ? position - duration : position;
         let effectPosition = state.progress;
-        if (state.visible && position < interval.start) {
-          effectPosition = (position - interval.start) / interval.duration;
-        } else if (state.visible && position > interval.end) {
-          effectPosition = 1 + (position - interval.end) / interval.duration;
+        if (state.visible && renderPosition < interval.start) {
+          effectPosition = (renderPosition - interval.start) / interval.duration;
+        } else if (state.visible && renderPosition > interval.end) {
+          effectPosition = 1 + (renderPosition - interval.end) / interval.duration;
         }
         for (const effect of entry.effects) {
           if (showEffect(effect, state.progress, effectPosition) && effect.element.contains(focused)) moveFocus = true;
@@ -479,8 +513,10 @@ export class UnrollViewElement extends HTMLElement {
         this.#commitScroll();
       }
       if (this.#connection !== connection) return;
-      this.#playPosition = this.position;
       this.#playing = true;
+      if (this.#loop && this.#loopTimeline) this.#switchTimeline(this.#loopTimeline);
+      if (this.#connection !== connection || !this.#playing) return;
+      this.#playPosition = this.position;
       this.#scheduleFrame();
       this.dispatchEvent(new Event('play'));
     });
@@ -489,7 +525,10 @@ export class UnrollViewElement extends HTMLElement {
   pause() {
     // Decide when queued: a play() queued by the same notification must also be stopped.
     this.#run(() => {
-      if (this.#stopPlayback()) this.dispatchEvent(new Event('pause'));
+      const connection = this.#connection;
+      if (!this.#stopPlayback()) return;
+      this.#switchTimeline(this.#linearTimeline);
+      if (this.#connection === connection) this.dispatchEvent(new Event('pause'));
     });
   }
 
@@ -533,20 +572,21 @@ export class UnrollViewElement extends HTMLElement {
     this.#lastFrame = timestamp;
     const duration = this.duration;
     const remaining = duration - this.#playPosition;
+    const looping = this.#loop;
     let advance = elapsed * this.#rate;
-    if (this.#loop) {
+    if (looping) {
       // Reduce elapsed time first if the requested advance exceeds the number range.
       if (!Number.isFinite(advance)) advance = (elapsed % (duration / this.#rate)) * this.#rate;
       advance %= duration;
     }
     const target = advance < remaining ? this.#playPosition + advance
-      : this.#loop ? advance - remaining : duration;
+      : looping ? advance - remaining : duration;
     this.#playPosition = target;
     this.#scrollInstantly((target / duration) * this.#maxTop);
     this.#commitScroll({ preservePlayPosition: true });
     if (this.#connection !== connection) return;
 
-    if (!this.#loop && this.progress === 1) {
+    if (!looping && this.progress === 1) {
       this.#stopPlayback();
       this.dispatchEvent(new Event('pause'));
       if (this.#connection === connection) this.dispatchEvent(new Event('ended'));

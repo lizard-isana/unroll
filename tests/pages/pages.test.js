@@ -75,7 +75,7 @@ for (const [name, engine] of Object.entries({ chromium, firefox, webkit })) {
       const chapters = page.getByRole('combobox', { name: '章へ移動' });
       for (const viewport of [{ width: 320, height: 640 }, { width: 667, height: 375 }]) {
         await page.setViewportSize(viewport);
-        for (const title of ['要素エフェクト', '区間の指定', 'イベント', '再生とシーク', 'AIとヒトが共につくる']) {
+        for (const title of ['要素エフェクト', '区間の指定', 'クロスフェード', 'イベント', '再生とシーク', 'AIとヒトが共につくる']) {
           await chapters.selectOption({ label: title });
           const section = page.locator(`unroll-section[data-title="${title}"]`);
           assert.equal(await section.evaluate(el => el.active), true);
@@ -84,6 +84,11 @@ for (const [name, engine] of Object.entries({ chromium, firefox, webkit })) {
             page.locator('.hud-bar').boundingBox(),
           ]);
           assert.ok(heading.y >= 0 && heading.y + heading.height <= hud.y, title);
+          if (title === 'クロスフェード') {
+            const demo = await section.locator('.crossfade-demo').boundingBox();
+            assert.ok(demo.y >= 0 && demo.y + demo.height <= hud.y);
+            assert.equal(await section.locator('.crossfade-disc').evaluate(disc => getComputedStyle(disc).left), '0px');
+          }
         }
         const demo = await page.locator('#collaboration .collab-demo').boundingBox();
         const hud = await page.locator('.hud-bar').boundingBox();
@@ -114,6 +119,20 @@ for (const [name, engine] of Object.entries({ chromium, firefox, webkit })) {
       await hud.getByRole('button', { name: '一時停止', exact: true }).click();
       assert.equal(await deck.evaluate(view => view.playing), false);
       assert.ok(await hud.evaluate(hud => Number(hud.style.getPropertyValue('--unroll-hud-progress'))) > 0);
+
+      const loop = hud.getByRole('button', { name: 'ループ再生' });
+      await loop.click();
+      await deck.evaluate(view => view.seek(1));
+      assert.equal(await chapters.locator('option:checked').textContent(), 'おわりに');
+      await deck.evaluate(view => {
+        view.seek(0.95);
+        view.play();
+        view.seek(1 - view.lastElementChild.duration / (2 * view.duration));
+      });
+      assert.equal(await deck.evaluate(view => view.current.id), 'finale-to-intro');
+      assert.equal(await chapters.locator('option:checked').textContent(), 'おわりに');
+      await deck.evaluate(view => view.pause());
+      assert.equal(await chapters.locator('option:checked').textContent(), 'おわりに');
     } finally {
       await browser.close();
     }

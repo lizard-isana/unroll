@@ -296,7 +296,7 @@ SOFTWARE.
         this.#chapterNav.replaceChildren(...this.#chapters.map(({ button }) => button));
       }
       const active = transition ? current.previousElementSibling : current;
-      const incoming = transition ? current.nextElementSibling : null;
+      const incoming = transition ? current.nextElementSibling ?? deck.firstElementChild : null;
       const activeIndex = this.#chapters.findIndex(({ section }) => section === active);
       for (const [index, { section, button }] of this.#chapters.entries()) {
         if (index === activeIndex && !button.hasAttribute("aria-current")) button.setAttribute("aria-current", "step");
@@ -317,7 +317,8 @@ SOFTWARE.
       const sectionNumber = this.#renderChapters(deck, current, transition);
       let sectionLabel = "Section";
       if (sectionNumber) {
-        sectionLabel = transition ? `Transition ${sectionNumber}→${sectionNumber + 1}` : `Section ${sectionNumber}`;
+        const next = sectionNumber === this.#chapters.length ? 1 : sectionNumber + 1;
+        sectionLabel = transition ? `Transition ${sectionNumber}→${next}` : `Section ${sectionNumber}`;
       }
       if (this.#sectionLabel.textContent !== sectionLabel) this.#sectionLabel.textContent = sectionLabel;
       for (const control of this.#controls) {

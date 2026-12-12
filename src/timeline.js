@@ -27,9 +27,11 @@ export function parseTransitionKeyframe(attribute) {
 }
 
 export function buildTimeline(entries) {
-  if (entries[0]?.kind !== 'section' || entries.at(-1)?.kind !== 'section') {
-    throw new TypeError('An unroll-view must begin and end with an unroll-section');
+  if (entries[0]?.kind !== 'section') {
+    throw new TypeError('An unroll-view must begin with an unroll-section');
   }
+  const closing = entries.at(-1).kind === 'transition' ? entries.length - 1 : undefined;
+  if (closing === 1) throw new TypeError('A closing unroll-transition requires two sections');
   let duration = 0;
   const intervals = [];
   for (const [index, { kind, duration: length, keyframe = 0 }] of entries.entries()) {
@@ -58,29 +60,39 @@ export function buildTimeline(entries) {
     intervals.push({ kind, duration: length, start, end, activeEnd: end });
     duration = end;
   }
-  return { duration, intervals };
+  return { duration, intervals, closing };
 }
 
 export function progressFromScroll(scrollTop, maxTop) {
   return clamp01(scrollTop / maxTop);
 }
 
+export function currentInterval(timeline, position) {
+  const { duration, intervals, closing } = timeline;
+  if (position >= duration) return closing === undefined ? intervals.length - 1 : 0;
+  return intervals.findIndex(({ activeEnd }) => position < activeEnd);
+}
+
 export function evaluateTimeline(timeline, position) {
-  const { duration, intervals } = timeline;
+  const { duration, intervals, closing } = timeline;
   position = Math.max(0, Math.min(duration, position));
-  const current = position === duration ? intervals.length - 1
-    : intervals.findIndex(({ activeEnd }) => position < activeEnd);
+  const current = currentInterval(timeline, position);
   const inTransition = intervals[current].kind === 'transition';
+  const outgoing = inTransition ? current - 1 : undefined;
+  const incoming = inTransition ? (current === closing ? 0 : current + 1) : undefined;
+  const enteringFirst = closing !== undefined && (current === closing || position === duration);
 
   return {
     current,
+    outgoing,
+    incoming,
     intervals: intervals.map((interval, index) => {
       const active = index === current;
-      const progress = position < interval.start ? 0
+      const progress = (index === 0 && enteringFirst) || position < interval.start ? 0
         : position >= interval.end ? 1
         : clamp01((position - interval.start) / interval.duration);
       if (interval.kind === 'transition') return { progress, active };
-      return { progress, active, visible: inTransition ? Math.abs(index - current) === 1 : active };
+      return { progress, active, visible: active || index === outgoing || index === incoming };
     }),
   };
 }
