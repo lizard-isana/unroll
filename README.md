@@ -101,6 +101,8 @@ HTTP で配信する場合は、リポジトリの `src/` を配置し、最小�
 
 この例では、次の画面が下から一画面分移動しながら、前の画面に重なって現れます。切り替えに使うスクロール距離は半画面分です。瞬時に切り替えるには、`duration="0"` を指定するか、`<unroll-transition>` を省略します。 [切り替えの作例](examples/transitions.html) · [API の詳細](docs/api.md#セクション間トランジション)
 
+`<unroll-transition type="fade" keyframe="-0.2" duration="0.4">` とすると、前の章の終わりより 0.2 画面分早くフェードを始めます。章内の動きもフェードと一緒に進みます。 [クロスフェードの作例](examples/crossfade.html)
+
 ### セクション内の要素に適用する
 
 段落や図などの HTML 要素に、効果名を `data-unroll-transition`、開始位置を `data-unroll-keyframe` で指定します。次の段落は、セクション内の進行が `0.2` に達すると 40px 下から現れ始めます。
@@ -115,7 +117,7 @@ HTTP で配信する場合は、リポジトリの `src/` を配置し、最小�
 
 ## キーフレーム
 
-`data-unroll-keyframe` には、セクション内の `0`〜`1` の進行率を指定します。1 個目の値は出現の開始、2 個目は消失の開始です。
+`data-unroll-keyframe` は、セクションの開始を `0`、終了を `1` とする座標です。1 個目の値は出現の開始、2 個目は消失の開始です。前後のトランジションで章が表示されている範囲では、`0` より前や `1` より後にも演出を置けます。
 
 ```html
 <p data-unroll-keyframe="0.2 0.75"
@@ -160,7 +162,7 @@ deck.playbackRate = 0.5;
 deck.play();
 ```
 
-`progresschange` は進行状態が変わると通知されます。`seek()` は全体の進行率を `0`〜`1` で受け取り、`play()` / `pause()` で自動再生を操作できます。
+`progresschange` は進行状態が変わると通知されます。`seek()` は全体の進行率を `0`〜`1` で受け取り、`seekSection(section)` はセクション要素で移動先を指定します。自動再生は `play()` / `pause()` で操作できます。
 
 外部のスライダーなどから進行を制御するときは、`deck.setAttribute('data-progress', '0.4')` のように属性を更新します。属性を外すと、同じ場面からデッキ内のスクロールに戻れます。 [属性入力の API](docs/api.md#属性から進行を指定する)
 
@@ -190,6 +192,7 @@ deck.play();
 | --- | --- |
 | [基本](examples/basic.html) | 二つの画面をスクロールで切り替える |
 | [章の切り替え](examples/transitions.html) | フェード、縦スライド、横からの重ね合わせ、ぼかし |
+| [クロスフェード](examples/crossfade.html) | 章内の動きとフェード、次の章の要素の出現を重ねる |
 | [要素の出現と消失](examples/effects.html) | 章内のキーフレーム、要素への適用 |
 | [シークと自動再生](examples/playback.html) | 再生・一時停止、進行位置、速度、ループ |
 | [外部入力](examples/external-progress.html) | `data-progress` をスライダーから更新し、デッキ内のスクロールに戻す |

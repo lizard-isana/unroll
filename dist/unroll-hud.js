@@ -276,7 +276,6 @@ SOFTWARE.
       }
       if (this.#chapters[0]?.section.parentElement !== deck) {
         this.#chapters = [];
-        let start = 0;
         for (const interval of deck.children) {
           if (interval.localName === "unroll-section") {
             const button = this.ownerDocument.createElement("button");
@@ -286,16 +285,13 @@ SOFTWARE.
             button.setAttribute("part", "chapter");
             button.setAttribute("aria-label", title ? `${number}. ${title}` : `Chapter ${number}`);
             button.title = title || `Chapter ${number}`;
-            const chapterStart = start;
             button.addEventListener("click", () => {
               if (this.#deck !== deck || !deck.isConnected || !deck.current) return;
               deck.pause();
-              const inset = Math.min(interval.duration / 2, Math.max(interval.duration * 5e-3, 1 / deck.clientHeight));
-              deck.seek(chapterStart === 0 ? 0 : (chapterStart + inset) / deck.duration);
+              deck.seekSection(interval);
             });
             this.#chapters.push({ section: interval, button });
           }
-          start += interval.duration;
         }
         this.#chapterNav.replaceChildren(...this.#chapters.map(({ button }) => button));
       }

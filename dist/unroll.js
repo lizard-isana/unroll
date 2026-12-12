@@ -38,25 +38,44 @@ SOFTWARE.
     }
     return duration;
   }
+  function parseTransitionKeyframe(attribute) {
+    const keyframe = attribute === null ? 0 : parseNumber(attribute.trim());
+    if (!Number.isFinite(keyframe) || keyframe > 0) {
+      throw new RangeError(`Invalid transition keyframe: ${JSON.stringify(attribute)}`);
+    }
+    return keyframe;
+  }
   function buildTimeline(entries) {
     if (entries[0]?.kind !== "section" || entries.at(-1)?.kind !== "section") {
       throw new TypeError("An unroll-view must begin and end with an unroll-section");
     }
     let duration = 0;
-    const intervals = entries.map(({ kind, duration: length }, index) => {
+    const intervals = [];
+    for (const [index, { kind, duration: length, keyframe = 0 }] of entries.entries()) {
       if (kind !== "section" && kind !== "transition" || !validDuration(length, kind)) {
         throw new RangeError(`Invalid timeline interval at index ${index}`);
       }
-      if (kind === "transition" && entries[index - 1].kind !== "section") {
-        throw new TypeError("Each unroll-transition must be between two sections");
+      let start = duration;
+      let added = length;
+      if (kind === "transition") {
+        const previous = intervals.at(-1);
+        if (previous.kind !== "section") {
+          throw new TypeError("Each unroll-transition must be between two sections");
+        }
+        start += keyframe;
+        added += keyframe;
+        if (!Number.isFinite(keyframe) || keyframe > 0 || keyframe < -length || keyframe <= -previous.duration || start <= previous.start || keyframe < 0 && start === duration) {
+          throw new RangeError(`Transition keyframe at index ${index} must end at or after the preceding section and leave part of that section active`);
+        }
+        previous.activeEnd = start;
       }
-      const start = duration;
-      duration += length;
-      if (!Number.isFinite(duration) || length > 0 && duration === start) {
+      const end = duration + added;
+      if (!Number.isFinite(end) || added > 0 && end === duration) {
         throw new RangeError(`Timeline interval at index ${index} exceeds numeric precision`);
       }
-      return { kind, duration: length, start, end: duration };
-    });
+      intervals.push({ kind, duration: length, start, end, activeEnd: end });
+      duration = end;
+    }
     return { duration, intervals };
   }
   function progressFromScroll(scrollTop, maxTop) {
@@ -65,7 +84,7 @@ SOFTWARE.
   function evaluateTimeline(timeline, position) {
     const { duration, intervals } = timeline;
     position = Math.max(0, Math.min(duration, position));
-    const current = position === duration ? intervals.length - 1 : intervals.findIndex(({ end }) => position < end);
+    const current = position === duration ? intervals.length - 1 : intervals.findIndex(({ activeEnd }) => position < activeEnd);
     const inTransition = intervals[current].kind === "transition";
     return {
       current,
@@ -207,18 +226,26 @@ SOFTWARE.
     if (!(number >= 0 && number <= 1)) throw new RangeError(`Invalid effect number: ${JSON.stringify(value)}`);
     return number;
   }
-  function parseEffect(keyframe, transition, duration) {
+  function parseEffect(keyframe, transition, duration, { min = 0, max = 1 } = {}) {
     if (keyframe === null) return null;
-    const frames = tokens(keyframe, 2, "data-unroll-keyframe").map(unitInterval);
+    const frames = tokens(keyframe, 2, "data-unroll-keyframe").map((value) => {
+      const frame = parseNumber(value);
+      const lowerTolerance = tolerance * Math.abs(min);
+      const upperTolerance = max === 1 ? 0 : tolerance * max;
+      if (!Number.isFinite(frame) || min - frame > lowerTolerance || frame - max > upperTolerance) {
+        throw new RangeError(`Element keyframe ${JSON.stringify(value)} is outside the visible range [${min}, ${max}]`);
+      }
+      return Math.max(min, Math.min(max, frame));
+    });
     const types = tokens(transition ?? "fade", frames.length, "data-unroll-transition");
     const lengths = tokens(duration ?? "0.1", frames.length, "data-unroll-duration").map(unitInterval);
     return frames.map((start, index) => {
       const type = types[index] ?? types[0];
       if (type !== "none" && !effectStyles.has(type)) throw new TypeError(`Unknown element effect: ${JSON.stringify(type)}`);
       const length = type === "none" ? 0 : lengths[index] ?? lengths[0];
-      const limit = frames[index + 1] ?? 1;
-      if (start > limit || start === limit && length > 0 || start + length - limit > tolerance) {
-        throw new RangeError("Element effect intervals cannot overlap or extend past 1");
+      const limit = frames[index + 1] ?? max;
+      if (start > limit || start === limit && length > 0 || start + length - limit > tolerance * Math.max(1, Math.abs(limit))) {
+        throw new RangeError("Element effect intervals cannot overlap or extend past the visible range");
       }
       return { start, end: Math.min(start + length, limit), length, type };
     });
@@ -237,12 +264,13 @@ SOFTWARE.
     }
     return { type: enter.type, progress: ramp(progress, enter) };
   }
-  function collectEffects(section) {
+  function collectEffects(section, bounds) {
     return Array.from(section.querySelectorAll("[data-unroll-keyframe]")).filter((element) => element instanceof HTMLElement).map((element) => {
       const definition = parseEffect(
         element.getAttribute("data-unroll-keyframe"),
         element.getAttribute("data-unroll-transition"),
-        element.getAttribute("data-unroll-duration")
+        element.getAttribute("data-unroll-duration"),
+        bounds
       );
       return { element, definition, ownedStyles: /* @__PURE__ */ new Map(), ownsInert: false };
     });
@@ -276,9 +304,11 @@ SOFTWARE.
       effect.ownsInert = false;
     }
   }
-  function showEffect(effect, sectionProgress) {
+  function showEffect(effect, sectionProgress, effectPosition) {
+    const { definition } = effect;
+    if (effectPosition < 0 && definition[0].start < 0 || effectPosition > 1 && definition.at(-1).end > 1) sectionProgress = effectPosition;
     if (effect.lastProgress === sectionProgress) return effect.hidden;
-    const { type, progress } = evaluateEffect(effect.definition, sectionProgress);
+    const { type, progress } = evaluateEffect(definition, sectionProgress);
     const hidden = progress === 0;
     const styles = progress === 1 || type === "none" ? {} : effectStyles.get(type)(progress);
     if (hidden) Object.assign(styles, { visibility: "hidden", opacity: 0 });
@@ -315,8 +345,7 @@ SOFTWARE.
         return {
           element,
           kind: "section",
-          duration: parseDuration(element.getAttribute("duration"), "section"),
-          effects: collectEffects(element)
+          duration: parseDuration(element.getAttribute("duration"), "section")
         };
       }
       if (element instanceof UnrollTransitionElement) {
@@ -324,6 +353,7 @@ SOFTWARE.
           element,
           kind: "transition",
           duration: parseDuration(element.getAttribute("duration"), "transition"),
+          keyframe: parseTransitionKeyframe(element.getAttribute("keyframe")),
           type: readTransitionType(element)
         };
       }
@@ -475,7 +505,18 @@ SOFTWARE.
     #initialize(connection) {
       try {
         const entries = readEntries(this);
-        this.#timeline = buildTimeline(entries);
+        const timeline = buildTimeline(entries);
+        for (const [index, entry] of entries.entries()) {
+          if (entry.kind !== "section") continue;
+          const { start, end, duration } = timeline.intervals[index];
+          const before = timeline.intervals[index - 1];
+          const after = timeline.intervals[index + 1];
+          entry.effects = collectEffects(entry.element, {
+            min: before?.kind === "transition" ? (before.start - start) / duration : 0,
+            max: after?.kind === "transition" ? 1 + (after.end - end) / duration : 1
+          });
+        }
+        this.#timeline = timeline;
         this.#entries = entries;
       } catch (error) {
         this.#ready.status = "rejected";
@@ -594,6 +635,43 @@ SOFTWARE.
         this.#lastFrame = void 0;
       });
     }
+    seekSection(section) {
+      this.#assertReady();
+      const index = this.#entries.findIndex((entry) => entry.kind === "section" && entry.element === section);
+      if (index < 0) throw new TypeError("seekSection requires an unroll-section in this view");
+      const timeline = this.#timeline;
+      const { duration } = timeline;
+      const { start, activeEnd } = timeline.intervals[index];
+      const contains = (progress) => {
+        const position = progress * duration;
+        return position >= start && (position < activeEnd || position === duration && activeEnd === duration);
+      };
+      const target = (maxTop) => {
+        const inset = Math.min((activeEnd - start) / 2, Math.max(section.duration * 5e-3, maxTop ? duration / maxTop : 0));
+        return start === 0 ? 0 : (start + inset) / duration;
+      };
+      if (this.hasAttribute(progressAttribute)) {
+        const progress = [target(0), start / duration, activeEnd / duration].find(contains);
+        if (progress === void 0) throw new RangeError("No reachable position in the requested section");
+        this.seek(progress);
+        return;
+      }
+      this.#run(() => {
+        this.#assertReady();
+        if (this.#timeline !== timeline) throw new DOMException("Unroll timeline has changed", "InvalidStateError");
+        const savedTop = this.scrollTop;
+        const desiredTop = target(this.#maxTop) * this.#maxTop;
+        for (const top of /* @__PURE__ */ new Set([desiredTop, Math.floor(desiredTop), Math.ceil(desiredTop)])) {
+          this.#scrollInstantly(top);
+          if (!contains(progressFromScroll(this.scrollTop, this.#maxTop))) continue;
+          this.#commitScroll();
+          this.#lastFrame = void 0;
+          return;
+        }
+        this.#scrollInstantly(savedTop);
+        throw new RangeError("No reachable position in the requested section");
+      });
+    }
     #scrollInstantly(top) {
       this.scrollTo({ top, behavior: "instant" });
     }
@@ -635,8 +713,15 @@ SOFTWARE.
           if (!state.active && entry.element.contains(focused)) moveFocus = true;
           const layer = index === current - 1 ? outgoing : index === current + 1 ? incoming : void 0;
           showSection(entry.element, { ...state, ...layer });
+          const interval = this.#timeline.intervals[index];
+          let effectPosition = state.progress;
+          if (state.visible && position < interval.start) {
+            effectPosition = (position - interval.start) / interval.duration;
+          } else if (state.visible && position > interval.end) {
+            effectPosition = 1 + (position - interval.end) / interval.duration;
+          }
           for (const effect of entry.effects) {
-            if (showEffect(effect, state.progress) && effect.element.contains(focused)) moveFocus = true;
+            if (showEffect(effect, state.progress, effectPosition) && effect.element.contains(focused)) moveFocus = true;
           }
         }
       }

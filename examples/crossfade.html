@@ -1,0 +1,102 @@
+<!doctype html>
+<html lang="ja">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>クロスフェード | Unroll</title>
+<link rel="stylesheet" href="examples.css">
+<style>
+  #crossfade { --unroll-background: #fff0d6; }
+  #crossfade .frame {
+    grid-template-columns: 1fr minmax(4rem, 0.65fr);
+    align-items: center;
+    gap: clamp(0.75rem, 4vw, 3rem);
+    padding: clamp(1rem, 4vw, 3rem);
+  }
+  #crossfade h2 { font-size: clamp(1.4rem, 5vw, 3rem); }
+  #night { --unroll-background: #172643; color: #f4f1ff; }
+  .orbit {
+    position: relative;
+    width: min(100%, 11rem);
+    aspect-ratio: 1;
+    justify-self: center;
+    margin: 0;
+    border: 1px solid currentColor;
+    border-radius: 50%;
+    color: #a44e24;
+    transform: rotate(calc(-0.35turn + var(--orbit-position, 0) * 0.65turn));
+  }
+  .orbit::after {
+    content: "";
+    position: absolute;
+    inset: 0 auto auto 50%;
+    width: 31%;
+    aspect-ratio: 1;
+    border-radius: 50%;
+    background: #b95023;
+    translate: -50% -50%;
+  }
+  .moon {
+    justify-self: center;
+    width: min(70%, 7rem);
+    aspect-ratio: 1;
+    border-radius: 50%;
+    box-shadow: inset -0.65rem -0.55rem #c5c8ea;
+    background: #f4f1ff;
+  }
+  #settings { margin-block: 1rem; }
+  @media (prefers-reduced-motion: reduce) {
+    .orbit { transform: none; }
+    .moon { transform: none !important; }
+  }
+</style>
+<script defer src="../dist/unroll.js"></script>
+<script defer src="../dist/unroll-hud.js"></script>
+<main>
+  <nav aria-label="Unroll のサンプル"><a href="transitions.html">切り替えの作例へ</a></nav>
+  <h1>クロスフェード</h1>
+  <p>デッキ内をゆっくりスクロールすると、太陽が動いたまま夜に切り替わります。上に戻ると、同じ場面を逆順にたどれます。</p>
+
+  <unroll-view id="crossfade" aria-label="夕暮れから夜へのクロスフェード">
+    <unroll-section id="sunset">
+      <div class="frame">
+        <div>
+          <h2>夕暮れ</h2>
+          <p id="afterglow" data-unroll-keyframe="0 1.125" data-unroll-duration="0 0.25">章の終端を過ぎてから、この余韻が消え始めます。</p>
+        </div>
+        <div class="orbit" aria-hidden="true"></div>
+      </div>
+    </unroll-section>
+    <unroll-transition type="fade" keyframe="-0.5" duration="1"></unroll-transition>
+    <unroll-section id="night">
+      <div class="frame">
+        <div>
+          <h2>夜のはじまり</h2>
+          <p id="first-light" data-unroll-keyframe="-0.75" data-unroll-duration="0.875">章の開始を待たず、最初の光が現れます。</p>
+        </div>
+        <div class="moon" aria-hidden="true"
+             data-unroll-transition="slide-up"
+             data-unroll-keyframe="-0.625" data-unroll-duration="0.625"></div>
+      </div>
+    </unroll-section>
+  </unroll-view>
+  <unroll-hud for="crossfade"></unroll-hud>
+
+  <details id="settings">
+    <summary>キーフレームの指定</summary>
+    <ul>
+      <li>フェードは <code>keyframe="-0.5" duration="1"</code>。夕暮れの後半から始まります。</li>
+      <li>夜の文章は <code>data-unroll-keyframe="-0.75"</code>。フェード中、夜の章が始まる前に現れ始めます。</li>
+      <li>月は <code>data-unroll-keyframe="-0.625" data-unroll-duration="0.625"</code>。夜の章が始まるまでに下から現れます。</li>
+      <li>夕暮れの文章は <code>data-unroll-keyframe="0 1.125"</code>。夕暮れの章が終わった後、フェード中に消え始めます。</li>
+    </ul>
+  </details>
+</main>
+<script>
+  const crossfade = document.querySelector('#crossfade');
+  const sunset = crossfade.querySelector('#sunset');
+
+  // The first scene starts at position 0. Its orbit also uses the scroll distance after the scene ends.
+  crossfade.addEventListener('progresschange', ({ detail }) => {
+    sunset.style.setProperty('--orbit-position', detail.position / (sunset.duration || 1));
+  });
+</script>

@@ -52,6 +52,117 @@ for (const [name, engine] of Object.entries({ chromium, firefox, webkit })) {
       }
     }
 
+    test('the crossfade example animates both chapters and seeks through the overlap reversibly', () => inPage(async page => {
+      await page.goto(base + '/examples/crossfade.html');
+      const view = page.locator('#crossfade');
+      const { duration, forward, backward } = await view.evaluate(async deck => {
+        await deck.ready;
+        deck.setAttribute('data-progress', '0');
+        const [outgoing, transition, incoming] = deck.children;
+        const moon = incoming.querySelector('.moon');
+        const seek = position => {
+          deck.seek(position / deck.duration);
+          const moonStyle = getComputedStyle(moon);
+          return {
+            current: deck.current.id || deck.current.localName,
+            progress: [outgoing.progress, transition.progress, incoming.progress],
+            visible: [outgoing.visible, incoming.visible],
+            inert: [outgoing, incoming].map(section => section.shadowRoot.querySelector('.layer').inert),
+            layerOpacity: Number(incoming.shadowRoot.querySelector('.layer').style.opacity),
+            orbit: getComputedStyle(outgoing.querySelector('.orbit')).transform,
+            exit: Number(getComputedStyle(outgoing.querySelector('#afterglow')).opacity),
+            enter: Number(getComputedStyle(incoming.querySelector('#first-light')).opacity),
+            moon: [Number(moonStyle.opacity), new DOMMatrix(moonStyle.transform).m42],
+          };
+        };
+        const positions = [0.375, 0.875, 1, 1.25, 1.46875, 1.625];
+        return { duration: deck.duration, forward: positions.map(seek), backward: positions.toReversed().map(seek) };
+      });
+      assert.equal(duration, 2.5);
+      assert.deepEqual(forward, backward.toReversed());
+      assert.deepEqual(forward.map(state => state.current), [
+        'sunset', 'unroll-transition', 'unroll-transition', 'unroll-transition', 'unroll-transition', 'night',
+      ]);
+      assert.deepEqual(forward[1].progress, [0.875, 0.375, 0]);
+      assert.deepEqual(forward[1].visible, [true, true]);
+      assert.deepEqual(forward[1].inert, [true, true]);
+      assert.equal(forward[1].layerOpacity, 0.375);
+      assert.notEqual(forward[1].orbit, forward[2].orbit);
+      assert.deepEqual(forward.slice(2, 5).map(state => state.progress[0]), [1, 1, 1]);
+      assert.equal(new Set(forward.slice(2, 5).map(state => state.orbit)).size, 3);
+      assert.equal(forward[4].visible[0], true);
+      assert.equal(forward[5].visible[0], false);
+      assert.ok(Math.abs(forward[1].enter - 1 / 7) < 1e-6);
+      assert.equal(forward[3].exit, 0.5);
+      assert.equal(forward[5].enter, 1);
+      assert.equal(forward[0].visible[1], false);
+      assert.deepEqual(forward.slice(1).map(state => state.moon), [[0, 40], [0.2, 32], [0.6, 16], [0.95, 2], [1, 0]]);
+
+      await page.emulateMedia({ reducedMotion: 'reduce' });
+      assert.deepEqual(await view.evaluate(deck => {
+        deck.seek(1.25 / deck.duration);
+        const style = getComputedStyle(deck.querySelector('.moon'));
+        return [Number(style.opacity), style.transform, getComputedStyle(deck.querySelector('.orbit')).transform];
+      }), [0.6, 'none', 'none']);
+      await page.emulateMedia({ reducedMotion: 'no-preference' });
+
+      const chapters = page.getByRole('navigation', { name: 'Chapters' });
+      const night = chapters.getByRole('button', { name: '2. 夜のはじまり' });
+      const sunset = chapters.getByRole('button', { name: '1. 夕暮れ' });
+      await sunset.click();
+      await night.click();
+      const attributePosition = await view.evaluate(deck => deck.position);
+      assert.ok(attributePosition >= 1.5 && attributePosition < 1.52);
+      await view.evaluate(deck => deck.removeAttribute('data-progress'));
+      await sunset.click();
+      await night.click();
+      const native = await view.evaluate(deck => [deck.position, deck.current.id]);
+      assert.ok(native[0] >= 1.5 && native[0] < 1.52);
+      assert.equal(native[1], 'night');
+    }));
+
+    test('extended keyframes are validated against the actual neighboring transitions', () => inPage(async page => {
+      const result = await page.evaluate(async () => {
+        const cases = [
+          '<unroll-section></unroll-section><unroll-transition keyframe="0.1"></unroll-transition><unroll-section></unroll-section>',
+          '<unroll-section></unroll-section><unroll-transition keyframe="-1"></unroll-transition><unroll-section></unroll-section>',
+          '<unroll-section><p data-unroll-keyframe="-0.01"></p></unroll-section>',
+          '<unroll-section><p data-unroll-keyframe="1.1" data-unroll-duration="0.2"></p></unroll-section><unroll-transition keyframe="-0.25" duration="0.5"></unroll-transition><unroll-section></unroll-section>',
+          '<unroll-section></unroll-section><unroll-transition keyframe="-0.25" duration="0.5"></unroll-transition><unroll-section><p data-unroll-keyframe="-0.51" data-unroll-duration="0.1"></p></unroll-section>',
+        ];
+        document.body.innerHTML = cases.map(html => `<unroll-view style="height:100px">${html}</unroll-view>`).join('');
+        return Promise.all(Array.from(document.querySelectorAll('unroll-view'), deck =>
+          deck.ready.then(() => null, error => [error.name, deck.current, deck.duration])));
+      });
+      assert.deepEqual(result, Array.from({ length: 5 }, () => ['RangeError', null, 0]));
+    }));
+
+    test('seekSection handles native rounding and leaves the view in place when a chapter is unreachable', () => inPage(async page => {
+      const result = await page.evaluate(async html => {
+        document.body.innerHTML = html;
+        const deck = document.querySelector('#deck');
+        const [first, , reachable, , unreachable, last] = deck.children;
+        await deck.ready;
+        const errorName = operation => {
+          try { operation(); } catch (error) { return error.name; }
+        };
+        deck.seekSection(reachable);
+        const reached = deck.current === reachable;
+        deck.seekSection(first);
+        const badTarget = errorName(() => deck.seekSection(deck.children[1]));
+        const tooShort = errorName(() => deck.seekSection(unreachable));
+        const unchanged = deck.position === 0 && deck.scrollTop === 0 && deck.current === first;
+        deck.setAttribute('data-progress', '0');
+        deck.seekSection(unreachable);
+        const attributeReached = deck.current === unreachable;
+        deck.seekSection(last);
+        return [reached, badTarget, tooShort, unchanged, attributeReached, deck.current === last];
+      }, deck(`<unroll-section></unroll-section><unroll-transition duration="0.0034"></unroll-transition>
+        <unroll-section duration="0.02"></unroll-section><unroll-transition duration="0.001"></unroll-transition>
+        <unroll-section duration="0.0001"></unroll-section><unroll-section></unroll-section>`, 100));
+      assert.deepEqual(result, [true, 'TypeError', 'RangeError', true, true, true]);
+    }));
+
     test('data-progress drives the timeline without a scroll range', () => inPage(async page => {
       const result = await page.evaluate(async () => {
         document.body.innerHTML = `
@@ -1124,7 +1235,7 @@ for (const [name, engine] of Object.entries({ chromium, firefox, webkit })) {
     test('the example pages work from file://', () => inPage(async page => {
       const errors = [];
       page.on('pageerror', error => errors.push(error.message));
-      for (const sample of ['basic', 'transitions', 'effects', 'playback']) {
+      for (const sample of ['basic', 'transitions', 'effects', 'crossfade', 'playback']) {
         await page.goto(new URL('examples/' + sample + '.html', root).href);
         const locator = page.locator('unroll-view');
         await locator.evaluate(async deck => {

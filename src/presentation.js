@@ -1,4 +1,4 @@
-import { buildTimeline, clamp01, evaluateTimeline, parseDuration, parseNumber, progressFromScroll } from './timeline.js';
+import { buildTimeline, clamp01, evaluateTimeline, parseDuration, parseNumber, parseTransitionKeyframe, progressFromScroll } from './timeline.js';
 import { releaseSection, setIntervalState, showSection, UnrollSectionElement } from './section.js';
 import { readTransitionType, transitionLayers, UnrollTransitionElement } from './transition.js';
 import { collectEffects, releaseEffect, showEffect } from './effects.js';
@@ -27,13 +27,12 @@ function readEntries(view) {
     if (element instanceof UnrollSectionElement) {
       return {
         element, kind: 'section', duration: parseDuration(element.getAttribute('duration'), 'section'),
-        effects: collectEffects(element),
       };
     }
     if (element instanceof UnrollTransitionElement) {
       return {
         element, kind: 'transition', duration: parseDuration(element.getAttribute('duration'), 'transition'),
-        type: readTransitionType(element),
+        keyframe: parseTransitionKeyframe(element.getAttribute('keyframe')), type: readTransitionType(element),
       };
     }
     throw new TypeError(`Unexpected child of unroll-view: <${element.localName}>`);
@@ -182,7 +181,18 @@ export class UnrollViewElement extends HTMLElement {
   #initialize(connection) {
     try {
       const entries = readEntries(this);
-      this.#timeline = buildTimeline(entries);
+      const timeline = buildTimeline(entries);
+      for (const [index, entry] of entries.entries()) {
+        if (entry.kind !== 'section') continue;
+        const { start, end, duration } = timeline.intervals[index];
+        const before = timeline.intervals[index - 1];
+        const after = timeline.intervals[index + 1];
+        entry.effects = collectEffects(entry.element, {
+          min: before?.kind === 'transition' ? (before.start - start) / duration : 0,
+          max: after?.kind === 'transition' ? 1 + (after.end - end) / duration : 1,
+        });
+      }
+      this.#timeline = timeline;
       this.#entries = entries;
     } catch (error) {
       this.#ready.status = 'rejected';
@@ -316,6 +326,46 @@ export class UnrollViewElement extends HTMLElement {
     });
   }
 
+  seekSection(section) {
+    this.#assertReady();
+    const index = this.#entries.findIndex(entry => entry.kind === 'section' && entry.element === section);
+    if (index < 0) throw new TypeError('seekSection requires an unroll-section in this view');
+    const timeline = this.#timeline;
+    const { duration } = timeline;
+    const { start, activeEnd } = timeline.intervals[index];
+    const contains = progress => {
+      const position = progress * duration;
+      return position >= start && (position < activeEnd || (position === duration && activeEnd === duration));
+    };
+    const target = maxTop => {
+      const inset = Math.min((activeEnd - start) / 2, Math.max(section.duration * 0.005, maxTop ? duration / maxTop : 0));
+      return start === 0 ? 0 : (start + inset) / duration;
+    };
+
+    if (this.hasAttribute(progressAttribute)) {
+      const progress = [target(0), start / duration, activeEnd / duration].find(contains);
+      if (progress === undefined) throw new RangeError('No reachable position in the requested section');
+      this.seek(progress);
+      return;
+    }
+    this.#run(() => {
+      this.#assertReady();
+      if (this.#timeline !== timeline) throw new DOMException('Unroll timeline has changed', 'InvalidStateError');
+      const savedTop = this.scrollTop;
+      const desiredTop = target(this.#maxTop) * this.#maxTop;
+      // Browsers may round the preferred position to either side of a very short section.
+      for (const top of new Set([desiredTop, Math.floor(desiredTop), Math.ceil(desiredTop)])) {
+        this.#scrollInstantly(top);
+        if (!contains(progressFromScroll(this.scrollTop, this.#maxTop))) continue;
+        this.#commitScroll();
+        this.#lastFrame = undefined;
+        return;
+      }
+      this.#scrollInstantly(savedTop);
+      throw new RangeError('No reachable position in the requested section');
+    });
+  }
+
   #scrollInstantly(top) {
     this.scrollTo({ top, behavior: 'instant' });
   }
@@ -363,8 +413,15 @@ export class UnrollViewElement extends HTMLElement {
         if (!state.active && entry.element.contains(focused)) moveFocus = true;
         const layer = index === current - 1 ? outgoing : index === current + 1 ? incoming : undefined;
         showSection(entry.element, { ...state, ...layer });
+        const interval = this.#timeline.intervals[index];
+        let effectPosition = state.progress;
+        if (state.visible && position < interval.start) {
+          effectPosition = (position - interval.start) / interval.duration;
+        } else if (state.visible && position > interval.end) {
+          effectPosition = 1 + (position - interval.end) / interval.duration;
+        }
         for (const effect of entry.effects) {
-          if (showEffect(effect, state.progress) && effect.element.contains(focused)) moveFocus = true;
+          if (showEffect(effect, state.progress, effectPosition) && effect.element.contains(focused)) moveFocus = true;
         }
       }
     }

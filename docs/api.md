@@ -11,11 +11,12 @@ ES Module では `UnrollViewElement`、`UnrollSectionElement`、`UnrollTransitio
 | `unroll-view` | `data-progress` | 任意。指定中は全体進行率を属性から与える |
 | `unroll-section` | `duration` | 単位を付けない有限の正数。既定値 1 |
 | `unroll-transition` | `duration` | 単位を付けない有限の非負数。既定値 1、0 は瞬時 |
+| `unroll-transition` | `keyframe` | 前のセクション終了からの開始オフセット。画面単位の有限の非正数。既定値 0 |
 | `unroll-transition` | `type` | `fade`（既定）、`slide`、`slide-up`、`slide-down`、`slide-left`、`slide-right`、`scale-in`、`scale-out`、`blur` |
 
 `unroll-view` の直下には `unroll-section` と `unroll-transition` を並べます。セクションは一つ以上必要で、先頭と末尾に置きます。トランジションの直前と直後にはセクションが必要です。隣接するセクションは境界で瞬時に切り替わります。本文や操作要素はセクション内に置きます。直下の空白とコメントは無視され、`unroll-view` の入れ子は検証エラーになります。
 
-区間の構造、`duration`、`type`、要素エフェクトの指定は、接続後の初期化時に読み取ります。初期化後にこれらを変更した場合は、ビューを切断して再接続すると再検証されます。`data-progress` は実行中にも更新できます。 [属性から進行を指定する](#属性から進行を指定する)
+区間の構造、`duration`、`keyframe`、`type`、要素エフェクトの指定は、接続後の初期化時に読み取ります。初期化後にこれらを変更した場合は、ビューを切断して再接続すると再検証されます。`data-progress` は実行中にも更新できます。 [属性から進行を指定する](#属性から進行を指定する)
 
 ### 表示とレイアウト
 
@@ -43,7 +44,11 @@ unroll-section.shared-stacking {
 | `scale-in` / `scale-out` | 次の画面が中央を基準に 80%／120% から等倍へ変化しながらフェードインする |
 | `blur` | 次の画面のぼかしが 8px から 0 へ変化しながらフェードインする |
 
-`fade` と方向付きの `slide-*`、`scale-*`、`blur` では、前の画面がその場に残り、次の画面が手前に重なります。切り替え中は前のセクションの `progress` が `1`、次のセクションは `0` です。瞬時に切り替えるには `duration="0"` を指定するか、`unroll-transition` を省略します。 [切り替えの作例](../examples/transitions.html)
+`fade` と方向付きの `slide-*`、`scale-*`、`blur` では、前の画面がその場に残り、次の画面が手前に重なります。瞬時に切り替えるには `duration="0"` を指定するか、`unroll-transition` を省略します。 [切り替えの作例](../examples/transitions.html)
+
+`keyframe="-0.2" duration="0.4"` は、前のセクションが終わる 0.2 画面分前から、0.4 画面分かけて切り替えます。重なった 0.2 画面分だけ全体の `duration` が短くなり、前のセクションの `progress` は切り替えと並行して 1 まで進みます。次のセクションの `progress` は切り替えが終わるまで 0 です。
+
+前倒し幅はトランジションの `duration` 以下で、前のセクションの `duration` より小さくしてください。範囲外の指定では `ready` が `RangeError` で拒否されます。 [クロスフェードの作例](../examples/crossfade.html)
 
 ### 要素エフェクト
 
@@ -51,11 +56,13 @@ unroll-section.shared-stacking {
 
 | 属性 | 値 |
 | --- | --- |
-| `data-unroll-keyframe` | 出現開始と任意の消失開始。各値は 0〜1。省略した要素はエフェクトの管理対象外 |
+| `data-unroll-keyframe` | 出現開始と任意の消失開始。0 は章の開始、1 は終了。前後のトランジションで章が表示される範囲まで指定できる |
 | `data-unroll-transition` | `none`、`fade`（既定）、`slide-up`、`slide-down`、`slide-left`、`slide-right`、`scale-in`、`scale-out`、`blur` |
 | `data-unroll-duration` | セクション内の進行量で指定。各値は 0〜1、既定値 0.1 |
 
-値は空白区切りです。消失も指定する場合、効果名・duration の一値指定は出現と消失で共用し、二値指定は個別に適用します。区間を重ねたり進行位置 1 より後まで伸ばしたりすると初期化エラーになります。duration 0 と `none` は瞬時に切り替わります。
+値は空白区切りです。消失も指定する場合、効果名・duration の一値指定は出現と消失で共用し、二値指定は個別に適用します。出現と消失の区間が重なる場合や、開始・終了が章の表示区間を越える場合は初期化エラーになります。duration 0 と `none` は瞬時に切り替わります。属性を省略した要素は管理対象外です。
+
+たとえば、長さ 2 の章に入るトランジションが 1 画面分あり、出るトランジションが章の終了後に 0.5 画面分続く場合、章内座標では `-0.5〜1.25` を使えます。0 より前や 1 より後まで伸びるエフェクトは、その範囲でも章内座標で描画します。公開 `progress` と `--progress` は 0〜1 です。
 
 ## ルートの JavaScript API
 
@@ -66,6 +73,7 @@ unroll-section.shared-stacking {
 | `progress` | 全体進行状態。先頭は 0、最下端は厳密に 1 |
 | `current` | 現在のセクションまたはトランジション。計測待ちや検証失敗時は `null` |
 | `seek(progress)` | 有限の数値を 0〜1 にクランプして即時シーク。スクロール入力では実位置を同期反映し、属性入力では `data-progress` を更新 |
+| `seekSection(section)` | このビューの `unroll-section` が単独で active になる区間へ即時シーク。属性入力では `data-progress` を更新 |
 | `playing` | 自動再生中なら true |
 | `play()` / `pause()` | 再生・停止。停止中に終端から再生すると先頭に戻る |
 | `playbackRate` | 正の有限数。既定値 1（表示領域一画面分 / 秒） |
@@ -73,11 +81,11 @@ unroll-section.shared-stacking {
 
 例えば長さ 1 のセクション、長さ 0.5 のトランジション、長さ 2 のセクションを並べると、全体の `duration` は 3.5 です。`position` が 1.75 なら、全体の `progress` は 0.5、最後のセクション内の `progress` は 0.125 です。
 
-スクロール入力の `seek()` は、ブラウザで到達可能なスクロール座標に丸められます。章の境界を指定した場合、画面の高さや区間の長さによって前の区間に着地することがあります。章移動で区間を選びたいときは、対象区間の内側の位置を使います。属性入力はスクロール座標の丸めを経由しません。
+スクロール入力の `seek()` は、ブラウザで到達可能なスクロール座標に丸められます。章の境界を直接指定すると前の区間に着地する場合があります。章移動には `seekSection(section)` を使います。対象がこのビューのセクションでなければ `TypeError` を投げます。区間が短く到達可能な位置を選べない場合は、位置を保って `RangeError` を投げます。属性入力はスクロール座標の丸めを経由しません。
 
 `ready` は接続前から取得でき、同じ待機中は同一の Promise を返します。文書の解析中に接続したルートは `DOMContentLoaded` まで待ちます。表示領域の高さが 0 の間は両方の入力方式で、実スクロール範囲が 0 の間はスクロール入力で待機します。利用可能になった後に切断、または計測不能を検出すると新しい Promise を返すため、再接続後は `await deck.ready` と現在のプロパティを読み直します。不正なマークアップを修正した場合は、切断・再接続で再検証します。
 
-待機中や検証失敗時の `seek()` と `play()` は `InvalidStateError` を投げます。利用可能な状態で `seek()` に有限の数値以外を渡すと `TypeError`。 `playbackRate` に数値以外を設定すると `TypeError`、非有限または 0 以下なら `RangeError` です。
+待機中や検証失敗時の `seek()`、`seekSection()`、`play()` は `InvalidStateError` を投げます。利用可能な状態で `seek()` に有限の数値以外を渡すと `TypeError`。 `playbackRate` に数値以外を設定すると `TypeError`、非有限または 0 以下なら `RangeError` です。
 
 ### 属性から進行を指定する
 
@@ -101,7 +109,7 @@ unroll-section.shared-stacking {
 
 セクションとトランジションは `duration`、`progress`、`active` を持ちます。セクションには表示対象を示す `visible` もあります。トランジション中はその区間だけが active となり、前後のセクションが visible になります。ルートと各区間は CSS の `--progress` で自身の進行位置を公開します。
 
-`progresschange` はバブリングせず、Shadow DOM の境界を越えません。全公開値・CSS・表示を更新してから、変化のあった区間を DOM 順に、最後にルートを通知します。通知中の `seek()`、`play()`、`pause()`、`data-progress` の変更による表示更新はその通知の後に呼び出し順で適用します。途中の呼び出しが例外を投げても後続の呼び出しは適用され、最初の例外が元の呼び出し元に投げられます。
+`progresschange` はバブリングせず、Shadow DOM の境界を越えません。全公開値・CSS・表示を更新してから、変化のあった区間を DOM 順に、最後にルートを通知します。通知中の `seek()`、`seekSection()`、`play()`、`pause()`、`data-progress` の変更による表示更新はその通知の後に呼び出し順で適用します。途中の呼び出しが例外を投げても後続の呼び出しは適用され、最初の例外が元の呼び出し元に投げられます。
 
 | 発火元 | イベント | 内容 |
 | --- | --- | --- |

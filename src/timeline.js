@@ -18,25 +18,46 @@ export function parseDuration(attribute, kind) {
   return duration;
 }
 
+export function parseTransitionKeyframe(attribute) {
+  const keyframe = attribute === null ? 0 : parseNumber(attribute.trim());
+  if (!Number.isFinite(keyframe) || keyframe > 0) {
+    throw new RangeError(`Invalid transition keyframe: ${JSON.stringify(attribute)}`);
+  }
+  return keyframe;
+}
+
 export function buildTimeline(entries) {
   if (entries[0]?.kind !== 'section' || entries.at(-1)?.kind !== 'section') {
     throw new TypeError('An unroll-view must begin and end with an unroll-section');
   }
   let duration = 0;
-  const intervals = entries.map(({ kind, duration: length }, index) => {
+  const intervals = [];
+  for (const [index, { kind, duration: length, keyframe = 0 }] of entries.entries()) {
     if ((kind !== 'section' && kind !== 'transition') || !validDuration(length, kind)) {
       throw new RangeError(`Invalid timeline interval at index ${index}`);
     }
-    if (kind === 'transition' && entries[index - 1].kind !== 'section') {
-      throw new TypeError('Each unroll-transition must be between two sections');
+    let start = duration;
+    let added = length;
+    if (kind === 'transition') {
+      const previous = intervals.at(-1);
+      if (previous.kind !== 'section') {
+        throw new TypeError('Each unroll-transition must be between two sections');
+      }
+      start += keyframe;
+      added += keyframe;
+      if (!Number.isFinite(keyframe) || keyframe > 0 || keyframe < -length || keyframe <= -previous.duration ||
+          start <= previous.start || (keyframe < 0 && start === duration)) {
+        throw new RangeError(`Transition keyframe at index ${index} must end at or after the preceding section and leave part of that section active`);
+      }
+      previous.activeEnd = start;
     }
-    const start = duration;
-    duration += length;
-    if (!Number.isFinite(duration) || (length > 0 && duration === start)) {
+    const end = duration + added;
+    if (!Number.isFinite(end) || (added > 0 && end === duration)) {
       throw new RangeError(`Timeline interval at index ${index} exceeds numeric precision`);
     }
-    return { kind, duration: length, start, end: duration };
-  });
+    intervals.push({ kind, duration: length, start, end, activeEnd: end });
+    duration = end;
+  }
   return { duration, intervals };
 }
 
@@ -48,7 +69,7 @@ export function evaluateTimeline(timeline, position) {
   const { duration, intervals } = timeline;
   position = Math.max(0, Math.min(duration, position));
   const current = position === duration ? intervals.length - 1
-    : intervals.findIndex(({ end }) => position < end);
+    : intervals.findIndex(({ activeEnd }) => position < activeEnd);
   const inTransition = intervals[current].kind === 'transition';
 
   return {

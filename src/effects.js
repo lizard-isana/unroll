@@ -15,10 +15,18 @@ function unitInterval(value) {
   return number;
 }
 
-export function parseEffect(keyframe, transition, duration) {
+export function parseEffect(keyframe, transition, duration, { min = 0, max = 1 } = {}) {
   if (keyframe === null) return null;
 
-  const frames = tokens(keyframe, 2, 'data-unroll-keyframe').map(unitInterval);
+  const frames = tokens(keyframe, 2, 'data-unroll-keyframe').map(value => {
+    const frame = parseNumber(value);
+    const lowerTolerance = tolerance * Math.abs(min);
+    const upperTolerance = max === 1 ? 0 : tolerance * max;
+    if (!Number.isFinite(frame) || min - frame > lowerTolerance || frame - max > upperTolerance) {
+      throw new RangeError(`Element keyframe ${JSON.stringify(value)} is outside the visible range [${min}, ${max}]`);
+    }
+    return Math.max(min, Math.min(max, frame));
+  });
   const types = tokens(transition ?? 'fade', frames.length, 'data-unroll-transition');
   const lengths = tokens(duration ?? '0.1', frames.length, 'data-unroll-duration').map(unitInterval);
 
@@ -27,9 +35,10 @@ export function parseEffect(keyframe, transition, duration) {
     if (type !== 'none' && !effectStyles.has(type)) throw new TypeError(`Unknown element effect: ${JSON.stringify(type)}`);
 
     const length = type === 'none' ? 0 : (lengths[index] ?? lengths[0]);
-    const limit = frames[index + 1] ?? 1;
-    if (start > limit || (start === limit && length > 0) || start + length - limit > tolerance) {
-      throw new RangeError('Element effect intervals cannot overlap or extend past 1');
+    const limit = frames[index + 1] ?? max;
+    if (start > limit || (start === limit && length > 0) ||
+        start + length - limit > tolerance * Math.max(1, Math.abs(limit))) {
+      throw new RangeError('Element effect intervals cannot overlap or extend past the visible range');
     }
     // Clamp only an arithmetic overshoot so touching intervals share one boundary.
     return { start, end: Math.min(start + length, limit), length, type };
@@ -52,7 +61,7 @@ export function evaluateEffect([enter, exit], progress) {
   return { type: enter.type, progress: ramp(progress, enter) };
 }
 
-export function collectEffects(section) {
+export function collectEffects(section, bounds) {
   return Array.from(section.querySelectorAll('[data-unroll-keyframe]'))
     .filter(element => element instanceof HTMLElement)
     .map(element => {
@@ -60,6 +69,7 @@ export function collectEffects(section) {
         element.getAttribute('data-unroll-keyframe'),
         element.getAttribute('data-unroll-transition'),
         element.getAttribute('data-unroll-duration'),
+        bounds,
       );
       return { element, definition, ownedStyles: new Map(), ownsInert: false };
     });
@@ -96,9 +106,12 @@ function applyEffectStyles(effect, styles, hidden) {
   }
 }
 
-export function showEffect(effect, sectionProgress) {
+export function showEffect(effect, sectionProgress, effectPosition) {
+  const { definition } = effect;
+  if ((effectPosition < 0 && definition[0].start < 0) ||
+      (effectPosition > 1 && definition.at(-1).end > 1)) sectionProgress = effectPosition;
   if (effect.lastProgress === sectionProgress) return effect.hidden;
-  const { type, progress } = evaluateEffect(effect.definition, sectionProgress);
+  const { type, progress } = evaluateEffect(definition, sectionProgress);
   const hidden = progress === 0;
   // Opacity also hides descendants that set their own visibility.
   const styles = progress === 1 || type === 'none' ? {} : effectStyles.get(type)(progress);

@@ -32,6 +32,19 @@ test('defaults, independent effects, touching intervals and instant endpoints', 
   assert.equal(parseEffect(null, 'unknown', 'anything'), null);
 });
 
+test('keyframes and their ramps can extend into the visible parts of neighboring transitions', () => {
+  const bounds = { min: -0.4, max: 1.2 };
+  check(parseEffect('-0.3 1.05', null, '0.4 0.1', bounds), [
+    [-0.35, 0], [-0.3, 0], [-0.2, 0.25], [-0.1, 0.5], [0.1, 1], [1, 1],
+    [1.05, 1], [1.1, 0.5], [1.05 + 0.1, 0],
+  ]);
+  check(parseEffect('0.95', null, '0.1', bounds), [[1, 0.5], [1.05, 1]]);
+  check(parseEffect('1.1', null, '0.1', bounds), [[1, 0], [1.15, 0.5], [1.2, 1]]);
+  for (const [frame, duration] of [['-0.41', '0'], ['1.25', '0'], ['1.1', '0.2'], ['-0.2 -0.1', '0.2']]) {
+    assert.throws(() => parseEffect(frame, null, duration, bounds), RangeError);
+  }
+});
+
 test('invalid effect attributes are rejected', () => {
   for (const [frame, type, duration] of [
     ['', null, null], ['-0.1', null, null], ['0.9', null, '0.2'], ['0.2 0.25', null, '0.1'],

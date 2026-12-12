@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { buildTimeline, evaluateTimeline, parseDuration, progressFromScroll } from '../src/timeline.js';
+import { buildTimeline, evaluateTimeline, parseDuration, parseTransitionKeyframe, progressFromScroll } from '../src/timeline.js';
 
 const section = duration => ({ kind: 'section', duration });
 const transition = duration => ({ kind: 'transition', duration });
@@ -40,6 +40,44 @@ test('zero-length transitions, adjacent sections, fractional durations and clamp
   assert.equal(evaluateTimeline(timeline, -1).current, 0);
   assert.equal(evaluateTimeline(timeline, 2).intervals[3].progress, 1);
   assert.equal(evaluateTimeline(buildTimeline([section(0.125)]), 0.125).intervals[0].progress, 1);
+});
+
+test('a transition can start during the preceding section and remain the only active interval', () => {
+  const timeline = buildTimeline([
+    section(1), { ...transition(0.5), keyframe: -0.25 }, section(1),
+    { ...transition(0.25), keyframe: -0.25 }, section(1),
+  ]);
+  assert.equal(timeline.duration, 3.25);
+  assert.deepEqual(timeline.intervals.map(({ start, end, activeEnd }) => [start, end, activeEnd]), [
+    [0, 1, 0.75], [0.75, 1.25, 1.25], [1.25, 2.25, 2], [2, 2.25, 2.25], [2.25, 3.25, 3.25],
+  ]);
+  const cases = [
+    [0.5, 0, [0.5, 0, 0, 0, 0], [0]],
+    [0.75, 1, [0.75, 0, 0, 0, 0], [0, 2]],
+    [0.875, 1, [0.875, 0.25, 0, 0, 0], [0, 2]],
+    [1, 1, [1, 0.5, 0, 0, 0], [0, 2]],
+    [1.25, 2, [1, 1, 0, 0, 0], [2]],
+    [2.125, 3, [1, 1, 0.875, 0.5, 0], [2, 4]],
+    [2.25, 4, [1, 1, 1, 1, 0], [4]],
+  ];
+  for (const [position, current, progress, visible] of [...cases, ...cases.toReversed()]) {
+    const state = evaluateTimeline(timeline, position);
+    assert.equal(state.current, current);
+    assert.deepEqual(state.intervals.map(interval => interval.progress), progress);
+    assert.deepEqual(state.intervals.flatMap((interval, index) => interval.visible ? [index] : []), visible);
+    assert.deepEqual(state.intervals.flatMap((interval, index) => interval.active ? [index] : []), [current]);
+  }
+});
+
+test('transition keyframes must leave room for the preceding section and reach its end', () => {
+  assert.equal(parseTransitionKeyframe(null), 0);
+  assert.equal(parseTransitionKeyframe(' -.25 '), -0.25);
+  for (const text of ['', '0.25', 'NaN', '-Infinity', '-.2vh']) {
+    assert.throws(() => parseTransitionKeyframe(text), RangeError);
+  }
+  for (const [length, keyframe] of [[0.5, -0.75], [2, -1], [2, -1.5], [0, -0.1], [1, -1e-20]]) {
+    assert.throws(() => buildTimeline([section(1), { ...transition(length), keyframe }, section(1)]), RangeError);
+  }
 });
 
 test('duration defaults and invalid values or structure', () => {

@@ -28,7 +28,7 @@ Unroll は、スクロール位置をタイムライン上の進行位置に変�
 
 Unroll のタイムラインは Section で始まり、Section で終わる構造が必要です。各区間の `duration` は全体の中でその区間に割り当てる長さを決めます。要素エフェクトの `data-unroll-duration` は Section 内の進行量です。例えば、Section の `duration="2"` の中で `data-unroll-duration="0.1"` を指定すると、効果に使うスクロール距離は 0.2 画面分に相当します。 [マークアップと属性の詳細](docs/api.md#マークアップ)
 
-切り替え中は `view.current` が Transition を指し、その Transition 自身の進行率が変わります。この間、前の Section の進行率は `1`、次の Section は `0` です。 [セクション間トランジション](docs/api.md#セクション間トランジション)
+切り替え中は `view.current` が Transition を指し、その Transition 自身の進行率が変わります。負の `keyframe` で切り替えを前倒しすると、前の Section の進行率も `1` まで進み続けます。次の Section の進行率は切り替えが終わるまで `0` です。 [セクション間トランジション](docs/api.md#セクション間トランジション)
 
 ## 3. 進行座標を使って共同編集する
 
@@ -84,7 +84,7 @@ Section や Transition の `id` と区間内の進行率を組み合わせると
 
 ### 指定した場面に戻る
 
-`seek()` には全体の進行率を渡します。区間内の進行率から換算するには、区間の開始位置に「区間の `duration` × 区間内の進行率」を足し、全体の `view.duration` で割ります。開始位置は、その区間より前にある Section と Transition の `duration` の合計です。上の例で `#overview` の `0.40` を確認するには、ブラウザの開発者コンソールで次を実行します。
+章に移動するには `view.seekSection(section)` に Section 要素を渡します。特定の進行位置を確認するには `seek()` に全体の進行率を渡します。区間内の進行率から換算するには、「区間の開始位置 + 区間の `duration` × 区間内の進行率」を全体の `view.duration` で割ります。Section の開始位置は、それ以前の区間の `duration` の合計から、前倒しした長さを引いた位置です。上の例で先頭の `#overview` の `0.40` を確認するには、ブラウザの開発者コンソールで次を実行します。
 
 ```js
 const view = document.querySelector('#structure');
@@ -117,7 +117,7 @@ ID 付きの座標コピーが必要なら、公開 API で取得した区間の
 
 作品の構造は HTML の Section と Transition をたどると分かります。個別に指示したり確認したりしたい場面には、参照しやすい `id` を付けておくと便利です。文章や図を静かに見せる場面、段階的に組み立てる図、現象と同期するグラフなど、表現に応じて HTML、CSS、SVG、Canvas、JavaScript を組み合わせられます。
 
-- **要素の出現・消失**は、`data-unroll-keyframe` などの属性で対象要素にタイミングを添えられます。組み込みの要素エフェクトでは、出現と消失の区間が重なったり、終点が Section 内の `1` を超えたりすると初期化エラーになります。 [要素エフェクト](docs/api.md#要素エフェクト)
+- **要素の出現・消失**は、`data-unroll-keyframe` などの属性で対象要素にタイミングを添えられます。前後の Transition にも Section が表示される範囲で演出を置けます。出現と消失の区間が重なる場合や、演出が Section の表示区間を越える場合は初期化エラーになります。 [要素エフェクト](docs/api.md#要素エフェクト)
 - **CSS での連続変化**には、上のバーのように `--progress` を使えます。Section 内の要素はその Section の値を継承します。組み込みエフェクトと独自 CSS が同じプロパティを操作する場合は、外側と内側の要素に分けると、どちらが表示を変えているか追いやすくなります。 [CSS 変数](docs/api.md#css-変数)
 - **JavaScript での描画や計算**では、対象区間の `progresschange` を購読できます。以下の例では `ready` を待ち、その時点の `progress` で最初の表示を描画します。 [区間とイベント](docs/api.md#区間とイベント)
 
